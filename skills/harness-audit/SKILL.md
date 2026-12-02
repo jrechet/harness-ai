@@ -13,14 +13,14 @@ A harness is healthy when **the agent is only an accelerator**: if you cut it, t
 - **Goal**: find what in your AI setup is only written down when it should be enforced, what no longer serves, and say where each piece should go.
 - **Plan**: 1. list everything · 2. "cut the agent" test · 3. judge each item · 4. report and remediation plan. Nothing is changed during the audit.
 - **Where we are**: the map, and what is in scope (folders, files).
-- **Where we are going**: a report with one verdict per item and an ordered plan; `.harness/audit.json` written for `harness status`.
+- **Where we are going**: one verdict per item and an ordered plan, written to `.harness/audit.json` for `harness status`, and the report made from it, `.harness/audit.md`.
 - **Now**: what you read first, and whether you will ask something (a missing file, the scope).
 
 **Offer the page.** With the map, write the picture of it: `python3 "${CLAUDE_PLUGIN_ROOT}/cli/harness.py" status --no-write --page <repo>/.harness/state.html <repo>`, and give its path: one file to open in a browser, showing the files present or missing layer by layer and the steps to the target. Write it again once `.harness/audit.json` exists: the page then carries your remarks file by file, shown apart as opinions, not as measurements. Never write that page yourself.
 
 **Ask with context.** Say why you ask and what the answer changes; give the options in plain words and the proposed default. One decision per question.
 
-**Plain words.** The report keeps its fixed sections, verdicts and JSON keys (they are compared from one audit to the next), but each verdict and layer is explained in plain words the first time it appears ("PUSH_DOWN: move it from written text into code that enforces it"). No undefined "guardrail" ("a test or CI check that enforces a rule"), no raw check id. Speak the language of the conversation.
+**Plain words.** The report keeps its fixed sections, verdicts and JSON keys (they are compared from one audit to the next); in your answer, each verdict and layer is explained in plain words the first time it appears ("PUSH_DOWN: move it from written text into code that enforces it"). No undefined "guardrail" ("a test or CI check that enforces a rule"), no raw check id. Speak the language of the conversation.
 
 ## The four-layer model
 
@@ -90,15 +90,20 @@ An AGENTS.md / CLAUDE.md is a pure L2 item, audited with its own questions (told
 
 ## Report
 
-Always produce both outputs, in this order: the Markdown (human reading) then the JSON (machine reading, to follow the evolution from one audit to the next). The exact format is in `references/report-template.md` — read it before writing the report and keep the sections and keys exactly, even if a section is empty (then write "None"). A stable format lets you share and compare two audits; an improvised section breaks that.
+Write the audit once, as data. The file is `.harness/audit.json` in the audited repository, in the exact format of `references/report-template.md`: read it before writing, and keep its keys exactly, with an empty list where there is nothing. It is what `harness status` reads for the layer view and level 3, and what the report is made from. Each finding cites its path and, if possible, the line: a finding without a locatable proof does not go in.
 
-The Markdown report opens with the map: the output of `status --map` after `.harness/audit.json` is written, and one line saying what the audit changes on it (the level that depended on an audit, the urgent items it found).
+Then, in this order:
+1. `python3 "${CLAUDE_PLUGIN_ROOT}/cli/harness.py" audit check <repo>/.harness/audit.json`, and fix the file until it passes: `harness status` leaves aside a file that fails this check and says why.
+2. `python3 "${CLAUDE_PLUGIN_ROOT}/cli/harness.py" audit render <repo>/.harness/audit.json --out <repo>/.harness/audit.md` writes the report in its fixed sections, the same from one audit to the next, and computes the health score. If it says the file carries another score, correct the file and render again. Never write that report yourself, and do not copy it or the JSON into your answer: both are files the user opens.
+3. Write the page again (see "Offer the page").
 
-In the report, each finding cites its path and, if possible, the line. A finding without a locatable proof does not go in.
+Your answer is short, in the user's language:
+- **Where this leaves you**: the output of `status --map` now that the audit is written, and one sentence on what the audit changes on it (the level that depended on an audit, the urgent items it found).
+- **In a few lines**: the health score and what it means, the result of the "cut the agent" test, each urgent finding in one line with its path, the three actions that change things most.
+- **Questions to the owner**, numbered, each with why it is asked and the proposed default.
+- **Where to read the rest**: the paths of `.harness/audit.md` and `.harness/audit.json`.
 
-Also write the JSON block alone to `.harness/audit.json` in the audited repository: that is what `harness status` reads for the layer view and level 3. If the user wants no file in their repo, say so and give the JSON in the answer.
-
-Before finishing, run `python3 "${CLAUDE_PLUGIN_ROOT}/cli/harness.py" audit check <repo>/.harness/audit.json` and fix the file until it passes: `harness status` leaves aside a file that fails this check and says why.
+If the user wants no file in their repository, write both files in a temporary folder outside it, say so, and give those paths.
 
 ## What is not a defect
 

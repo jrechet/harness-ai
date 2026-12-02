@@ -76,7 +76,7 @@ The `harness-ai` plugin installs the whole repository, so both command lines are
 | `harness game` | the video-game profile: `loop` (the pieces of a game's development loop for its scale), `detect`, `set`, `command`, `run` (judges a run by its exit code, its error lines and the game's ready line), `runner`, `instructions`, `profile` |
 | `harness flow` | a ticket workflow on paper: `fit`, `new`, `check`, `place`, `next`, `status` |
 | `harness harvest` | the GitHub evidence `harness-harvest` reads |
-| `harness audit` | checks the file `harness-audit` writes |
+| `harness audit` | `check`: the file `harness-audit` writes is one `harness status` counts; `render`: the report of that audit in its fixed sections, written from the file |
 | `harness fixture`, `harness bench`, `harness keys`, `harness progress` | for this repository's own maintenance: sample projects, the task bench, answer keys, the progress plan |
 | `ai_sdlc.py context`, `ai_sdlc.py status` | what the base checklists are and what the team added in its repository |
 | `ai_sdlc.py review`, `ai_sdlc.py size`, `ai_sdlc.py dev`, `ai_sdlc.py ticket`, `ai_sdlc.py qa`, `ai_sdlc.py secu`, `ai_sdlc.py ship`, `ai_sdlc.py run` | the deterministic half of each `ai-sdlc` skill |

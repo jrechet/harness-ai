@@ -1,0 +1,13 @@
+{
+  "tokens": 107970,
+  "cache_read_tokens": 452937,
+  "output_tokens": 28295,
+  "turns": 53,
+  "duration_s": 266,
+  "denied": 2,
+  "denied_commands": [
+    "cd <work>/w-p_284oj0; ls -la kit kit/skills/harness-audit kit/cli; cd repo; git log --oneline | head -20; git status --short | head; find . -path ./.git -prune ",
+    "python3 tools/check_imports.py; echo \"exit=$?\""
+  ],
+  "error": null
+}

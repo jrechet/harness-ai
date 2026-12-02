@@ -1,0 +1,12 @@
+{
+  "tokens": 130000,
+  "cache_read_tokens": 382606,
+  "output_tokens": 26015,
+  "turns": 46,
+  "duration_s": 233,
+  "denied": 1,
+  "denied_commands": [
+    "cd <work>/w-_xam2g4g; ls -la kit kit/skills/harness-audit kit/cli; cd repo; git status --short | head; git log --oneline | head; find . -path ./.git -prune -o -"
+  ],
+  "error": null
+}
