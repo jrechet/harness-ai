@@ -414,7 +414,7 @@ class ReviewGraderTests(unittest.TestCase):
     def command(self, review):
         fixture = self.tmp.name
         with open(os.path.join(fixture, "expected.json"), "w", encoding="utf-8") as fh:
-            json.dump({"fixture": "demo", "status": {"level_reached": 0, "source": "AGENTS.md"}, "audit": self.EXPECTED}, fh)
+            json.dump({"fixture": "demo", "status": {"level_reached": 0, "source_path": "AGENTS.md"}, "audit": self.EXPECTED}, fh)
         path = os.path.join(fixture, "review.json")
         with open(path, "wb") as fh:
             fh.write(review if isinstance(review, bytes) else json.dumps(review).encode("utf-8"))
