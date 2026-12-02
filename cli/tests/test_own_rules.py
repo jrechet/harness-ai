@@ -387,7 +387,10 @@ class SkillExamplesGiveNoAnswerAwayTests(unittest.TestCase):
     def test_the_guard_reads_a_piece_a_page_offers_to_place(self):
         script = r'{ label: "\"No release with uncommitted files\"", answers: [["nature", "rule"]] }'
         self.assertTrue(leaked_examples(shown_pieces(script), graded_lines()))
-        self.assertGreaterEqual(len(LABEL_TEXT.findall(read(COURSE_PAGE))), 4, "the course offers no piece to place")
+        page = read(COURSE_PAGE)
+        exercise = page[page.index("const EXAMPLES = ["):]
+        exercise = exercise[:exercise.index("];")]
+        self.assertGreaterEqual(len(LABEL_TEXT.findall(exercise)), 4, "the course's exercise offers no piece the guard can read")
         self.assertIn(COURSE_PAGE, shipped_examples())
 
     def traps_found(self, plan: str, key: str) -> tuple[int, int]:
