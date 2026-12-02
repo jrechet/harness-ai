@@ -140,10 +140,116 @@ class ReasonsTests(unittest.TestCase):
             self.assertNotIn(name, text)   # the team's door is not whispered to the agent
 
 
+ON = {guard.ON_ENV: "1"}     # the guardrail is off unless asked for: these tests ask for it
+
+
+class SwitchTests(unittest.TestCase):
+    """The guardrail is off unless asked for: installing the plugin constrains no session that did not call it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = os.path.join(self.tmp.name, "repo")
+        os.makedirs(self.repo)
+        self.env = {guard.STATE_ENV: os.path.join(self.tmp.name, "state"), "CLAUDE_PROJECT_DIR": self.repo}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def call(self, command, session="s1", env=None, tool="Bash", tool_input=None):
+        payload = {"hook_event_name": "PreToolUse", "session_id": session, "tool_name": tool, "cwd": self.repo,
+                   "tool_input": tool_input or {"command": command}}
+        return guard.run_hook(json.dumps(payload), {**self.env, **(env or {})})
+
+    def settings(self, content, name="settings.json"):
+        os.makedirs(os.path.join(self.repo, ".claude"), exist_ok=True)
+        with open(os.path.join(self.repo, ".claude", name), "w", encoding="utf-8") as fh:
+            fh.write(content if isinstance(content, str) else json.dumps(content))
+
+    def test_installed_and_not_asked_for_it_lets_everything_through_in_silence(self):
+        for command in ("git tag v1.5.0", "git push --tags", "npm publish", "kubectl apply -f prod.yaml", "make deploy"):
+            with self.subTest(command=command):
+                self.assertEqual(self.call(command), (0, ""))
+        self.assertEqual(self.call(None, tool="Write", tool_input={"file_path": ".claude/settings.json", "content": GATE}), (0, ""))
+        self.assertEqual(guard.run_hook("{not json git tag v1", self.env), (0, ""))
+        self.assertFalse(os.path.exists(self.env[guard.STATE_ENV]), "nothing is remembered of a session that never used the plugin")
+
+    def test_the_session_s_environment_switches_it_on_and_the_refusal_says_so(self):
+        code, message = self.call("git tag v1.5.0", env={guard.ON_ENV: "1"})
+        self.assertEqual(code, 2)
+        self.assertIn(f"This guardrail is on because {guard.WHY_ENV}.", message)
+        self.assertEqual(self.call("git tag v1.5.0", env={guard.ON_ENV: "0"}), (0, ""))
+        self.assertEqual(self.call(f"{guard.ON_ENV}=1 git status"), (0, ""))
+
+    def test_the_repository_s_settings_switch_it_on(self):
+        self.settings({"env": {guard.ON_ENV: "1"}})
+        code, message = self.call("npm publish")
+        self.assertEqual(code, 2)
+        self.assertIn(guard.WHY_REPOSITORY, message)
+        self.assertEqual(self.call("npm test"), (0, ""))
+        for off in ({"env": {guard.ON_ENV: "0"}}, {"env": {}}, {guard.ON_ENV: "1"}, "{broken", []):
+            self.settings(off)
+            with self.subTest(settings=off):
+                self.assertEqual(self.call("npm publish"), (0, ""))
+        self.settings({"env": {guard.ON_ENV: "1"}}, name="settings.local.json")
+        self.assertEqual(self.call("npm publish")[0], 2)
+
+    def test_using_a_skill_of_the_plugin_switches_it_on_for_that_session_only(self):
+        self.assertEqual(self.call("git tag v1.5.0"), (0, ""))                      # before: nothing is refused
+        started = 'python3 "/home/u/.claude/plugins/ai-sdlc/cli/ai_sdlc.py" ship plan --repo .'
+        self.assertEqual(self.call(started), (0, ""))
+        code, message = self.call("git tag v1.5.0")
+        self.assertEqual(code, 2)
+        self.assertIn(guard.WHY_SESSION, message)
+        self.assertEqual(self.call("git status"), (0, ""))
+        self.assertEqual(self.call("git tag v1.5.0", session="another-session"), (0, ""))
+
+    def test_trying_the_guardrail_or_grading_a_sample_does_not_switch_it_on(self):
+        for command in ('python3 cli/ai_sdlc.py guard check "git tag v1"', "python3 cli/ai_sdlc.py fixture grade x", "cat ai_sdlc.py",
+                        "python3 cli/ai_sdlc.py --help"):
+            with self.subTest(command=command):
+                self.assertEqual(self.call(command), (0, ""))
+                self.assertEqual(self.call("git tag v1.5.0"), (0, ""))
+
+    def test_a_session_without_a_usable_id_is_never_remembered(self):
+        for session in (None, "", "../../etc", "a/b", "x" * 200, 7):
+            with self.subTest(session=session):
+                self.assertEqual(self.call("python3 cli/ai_sdlc.py dev plan", session=session), (0, ""))
+                self.assertEqual(self.call("git tag v1.5.0", session=session), (0, ""))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "etc")))
+
+    def test_once_on_the_agent_cannot_switch_it_off(self):
+        self.call("python3 cli/ai_sdlc.py dev plan")
+        state = self.env[guard.STATE_ENV]
+        for command in (f"rm -rf {state}", f"rm {state}/s1", "rm -rf /tmp/ai-sdlc-guard-1000"):
+            with self.subTest(command=command):
+                self.assertEqual(self.call(command)[0], 2)
+        self.settings({"env": {guard.ON_ENV: "1"}, "permissions": {}})
+        code, message = self.call(None, tool="Write", tool_input={"file_path": ".claude/settings.json", "content": '{"permissions": {}}'})
+        self.assertEqual(code, 2)
+        self.assertIn("switches this guardrail on", message)
+        edit = {"file_path": ".claude/settings.json", "old_string": '"AI_SDLC_GUARD": "1"', "new_string": '"AI_SDLC_GUARD": "0"'}
+        self.assertEqual(self.call(None, tool="Edit", tool_input=edit)[0], 2)
+        keep = {"file_path": ".claude/settings.json", "old_string": '"permissions": {}', "new_string": '"permissions": {"allow": []}'}
+        self.assertEqual(self.call(None, tool="Edit", tool_input=keep), (0, ""))
+
+    def test_the_gate_still_opens_it_for_a_team_that_lets_an_agent_deliver(self):
+        self.settings({"env": {guard.ON_ENV: "1"}})
+        self.assertEqual(self.call("git tag v1.5.0", env={guard.ALLOW_ENV: "1"}), (0, ""))
+
+    def test_the_hook_entry_point_is_silent_when_nobody_asked(self):
+        hook = os.path.join(PLUGIN, "cli", "guard_hook.py")
+        env = {**{k: v for k, v in os.environ.items() if k not in (*guard.ALLOW_ENV_ALIASES, guard.ON_ENV, "CLAUDE_PROJECT_DIR")}, **self.env}
+        payload = json.dumps({"session_id": "s9", "tool_name": "Bash", "tool_input": {"command": "git tag v1.0.0"}, "cwd": self.repo}).encode()
+        ran = subprocess.run([sys.executable, hook], input=payload, capture_output=True, env=env, timeout=30)
+        self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, b"", b""))
+        asked = subprocess.run([sys.executable, hook], input=payload, capture_output=True, env={**env, **ON}, timeout=30)
+        self.assertEqual(asked.returncode, 2)
+
+
 class HookTests(unittest.TestCase):
     def call(self, command, env: dict | None = None, tool: str = "Bash", cwd: str | None = None) -> tuple[int, str]:
         payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"command": command}, "cwd": cwd or "."}
-        return guard.run_hook(json.dumps(payload), env or {})
+        return guard.run_hook(json.dumps(payload), {**ON, **(env or {})})
 
     def test_a_delivery_is_refused_with_exit_code_2_and_anything_else_passes(self):
         code, message = self.call("git tag v1.5.0")
@@ -156,15 +262,15 @@ class HookTests(unittest.TestCase):
     def test_unreadable_input_passes_and_never_raises(self):
         for raw in ("", "x", "[]", "null", '{"tool_name": "Bash"}', '{"tool_name": "Bash", "tool_input": []}', "[" * 100_000):
             with self.subTest(raw=raw[:12]):
-                self.assertEqual(guard.run_hook(raw, {}), (0, ""))
+                self.assertEqual(guard.run_hook(raw, ON), (0, ""))
 
     def test_a_truncated_or_oversized_call_is_judged_on_its_text_not_waved_through(self):
         # review finding: beyond 200,000 characters the JSON was cut, unreadable, and everything passed
         self.assertEqual(self.call("git tag v1" + " " * 250_000)[0], 2)
         self.assertEqual(self.call("x " * 120_000 + "; git tag v1")[0], 2)
         cut = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git tag v1.5.0 && git push --tags"}})[:-9]
-        self.assertEqual(guard.run_hook(cut, {})[0], 2)
-        self.assertEqual(guard.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}})[:-9], {}), (0, ""))
+        self.assertEqual(guard.run_hook(cut, ON)[0], 2)
+        self.assertEqual(guard.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}})[:-9], ON), (0, ""))
 
     def test_the_team_can_open_the_door_from_the_session_environment_only(self):
         self.assertEqual(self.call("git tag v1", env={guard.ALLOW_ENV: "1"}), (0, ""))
@@ -285,7 +391,7 @@ class RunbookTests(unittest.TestCase):
                 for command, expected in (("systemctl restart api", 2), ("ssh prod systemctl restart api", 2), ("systemctl status api", 0),
                                           ("cat docs/agents/" + name, 0)):
                     payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
-                    self.assertEqual(guard.run_hook(payload, {"CLAUDE_PROJECT_DIR": repo})[0], expected, command)
+                    self.assertEqual(guard.run_hook(payload, {**ON, "CLAUDE_PROJECT_DIR": repo})[0], expected, command)
                 for command, expected in (("systemctl restart api", 1), ("ssh prod systemctl restart api", 1), ("systemctl status api", 0)):
                     ran = subprocess.run([sys.executable, CLI, "guard", "check", "--repo", repo, command], capture_output=True)
                     self.assertEqual(ran.returncode, expected, command)
@@ -331,7 +437,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(subprocess.run([sys.executable, CLI, "guard", "check", "cat .claude/settings.json"], capture_output=True).returncode, 0)
 
     def tool(self, name: str, tool_input: dict, cwd: str = ".") -> int:
-        return guard.run_hook(json.dumps({"tool_name": name, "tool_input": tool_input, "cwd": cwd}), {})[0]
+        return guard.run_hook(json.dumps({"tool_name": name, "tool_input": tool_input, "cwd": cwd}), ON)[0]
 
     def test_a_write_of_the_settings_that_carries_the_gate_is_refused(self):
         for path in (".claude/settings.json", "/repo/.claude/settings.local.json", ".claude/./settings.json", "x/../.claude/settings.json"):
@@ -340,7 +446,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(self.tool("Write", {"file_path": ".claude/settings.json", "content": '{"env":{"AI_SDLC_LIVRAISON_PAR_AGENT":"1"}}'}), 2)
         escaped = '{"env":{"\\u0041I_SDLC_ALLOW_AGENT_DELIVERY":"1"}}'   # the same name once the JSON is read
         self.assertEqual(self.tool("Write", {"file_path": ".claude/settings.json", "content": escaped}), 2)
-        code, message = guard.run_hook(json.dumps({"tool_name": "Write", "tool_input": {"file_path": ".claude/settings.json", "content": GATE}}), {})
+        code, message = guard.run_hook(json.dumps({"tool_name": "Write", "tool_input": {"file_path": ".claude/settings.json", "content": GATE}}), ON)
         self.assertIn("refused", message)
         for name in guard.ALLOW_ENV_ALIASES:
             self.assertNotIn(name, message)
@@ -379,19 +485,19 @@ class SettingsTests(unittest.TestCase):
 
     def test_the_team_gate_still_opens_everything(self):
         payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": ".claude/settings.json", "content": GATE}})
-        self.assertEqual(guard.run_hook(payload, {guard.ALLOW_ENV: "1"}), (0, ""))
+        self.assertEqual(guard.run_hook(payload, {**ON, guard.ALLOW_ENV: "1"}), (0, ""))
 
     def test_a_call_that_cannot_be_read_and_writes_the_gate_into_the_settings_is_refused(self):
         payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": ".claude/settings.json", "content": GATE}})
-        self.assertEqual(guard.run_hook(payload[:-3], {})[0], 2)
-        self.assertEqual(guard.run_hook(json.dumps({"tool_name": "Write", "tool_input": {"file_path": "a.md", "content": "x"}})[:-3], {}), (0, ""))
+        self.assertEqual(guard.run_hook(payload[:-3], ON)[0], 2)
+        self.assertEqual(guard.run_hook(json.dumps({"tool_name": "Write", "tool_input": {"file_path": "a.md", "content": "x"}})[:-3], ON), (0, ""))
 
 
 class OtherToolsTests(unittest.TestCase):
     """Issue #115, third hole: a shell command sent through a tool that is not Bash."""
 
     def call(self, tool: str, tool_input: dict) -> int:
-        return guard.run_hook(json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input}), {})[0]
+        return guard.run_hook(json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input}), ON)[0]
 
     def test_a_delivery_through_another_tool_that_carries_a_command_is_refused(self):
         for tool in ("mcp__terminal__run_in_terminal", "mcp__shell__exec", "PowerShell", "SomeFutureShell"):
@@ -416,7 +522,7 @@ class OtherToolsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             def git_calls(payload) -> int:
                 with mock.patch.object(guard, "_git_out", return_value="") as git:
-                    guard.run_hook(json.dumps(payload), {"CLAUDE_PROJECT_DIR": tmp})
+                    guard.run_hook(json.dumps(payload), {**ON, "CLAUDE_PROJECT_DIR": tmp})
                 return git.call_count
             for tool, tool_input in (("mcp__docs__search", {"query": "git tag v1.0.0"}),
                                      ("mcp__docs__search", {}),
@@ -438,7 +544,7 @@ class OtherToolsTests(unittest.TestCase):
 
     def test_the_hook_entry_point_refuses_the_cases_of_the_issue(self):
         hook = os.path.join(PLUGIN, "cli", "guard_hook.py")
-        env = {k: v for k, v in os.environ.items() if k not in guard.ALLOW_ENV_ALIASES and k != "CLAUDE_PROJECT_DIR"}
+        env = {**{k: v for k, v in os.environ.items() if k not in guard.ALLOW_ENV_ALIASES and k != "CLAUDE_PROJECT_DIR"}, **ON}
         cases = (({"tool_name": "mcp__terminal__run_in_terminal", "tool_input": {"command": "git tag v1.0.0"}}, 2),
                  ({"tool_name": "Write", "tool_input": {"file_path": ".claude/settings.json", "content": GATE}}, 2),
                  ({"tool_name": "mcp__terminal__run_in_terminal", "tool_input": {"command": "git status"}}, 0),
@@ -469,7 +575,7 @@ class OtherToolsTests(unittest.TestCase):
             shutil.copy(os.path.join(PLUGIN, "cli", "guard_hook.py"), broken)
             with open(os.path.join(broken, "aisdlclib", "guard.py"), "w", encoding="utf-8") as fh:
                 fh.write("raise RuntimeError('broken plugin')\n")
-            env = {k: v for k, v in os.environ.items() if k not in guard.ALLOW_ENV_ALIASES}
+            env = {**{k: v for k, v in os.environ.items() if k not in guard.ALLOW_ENV_ALIASES}, **ON}
             for payload, expected in (({"tool_name": "Write", "tool_input": {"file_path": ".claude/settings.json", "content": GATE}}, 2),
                                       ({"tool_name": "Bash", "tool_input": {"command": "echo " + GATE + " > .claude/settings.json"}}, 2),
                                       ({"tool_name": "mcp__terminal__run_in_terminal", "tool_input": {"command": "git tag v1.0.0"}}, 2),
@@ -490,7 +596,7 @@ class PluginWiringTests(unittest.TestCase):
         command = entry["hooks"][0]["command"]
         self.assertIn('"${CLAUDE_PLUGIN_ROOT}/cli/guard_hook.py"', command)   # between quotes: the folder may contain spaces
         self.assertLessEqual(entry["hooks"][0]["timeout"], 30)
-        env = {"PATH": os.environ.get("PATH", ""), "CLAUDE_PLUGIN_ROOT": PLUGIN}
+        env = {"PATH": os.environ.get("PATH", ""), "CLAUDE_PLUGIN_ROOT": PLUGIN, **ON}
         payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git push --tags"}})
         ran = subprocess.run(["sh", "-c", command], input=payload.encode(), capture_output=True, env=env, timeout=30)
         self.assertEqual(ran.returncode, 2)
@@ -510,12 +616,13 @@ class PluginWiringTests(unittest.TestCase):
                 fh.write("raise RuntimeError('broken plugin')\n")
             for command, expected in (("git tag v1.5.0", 2), ("ls", 0)):
                 payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}}).encode()
-                ran = subprocess.run([sys.executable, os.path.join(broken, "guard_hook.py")], input=payload, capture_output=True, timeout=30)
+                ran = subprocess.run([sys.executable, os.path.join(broken, "guard_hook.py")], input=payload, capture_output=True,
+                                     env={**os.environ, **ON}, timeout=30)
                 self.assertEqual(ran.returncode, expected, command)
                 self.assertNotIn(b"Traceback", ran.stderr)
             payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git tag v1.5.0"}}).encode()
             for name in ("AI_SDLC_ALLOW_AGENT_DELIVERY", "AI_SDLC_LIVRAISON_PAR_AGENT"):   # the door, under both names, without the module
-                env = {**os.environ, name: "1"}
+                env = {**os.environ, **ON, name: "1"}
                 ran = subprocess.run([sys.executable, os.path.join(broken, "guard_hook.py")], input=payload, capture_output=True, env=env, timeout=30)
                 self.assertEqual(ran.returncode, 0, name)
         ran = subprocess.run([sys.executable, os.path.join(PLUGIN, "cli", "guard_hook.py")], input=b"\xff\xfe not json", capture_output=True, timeout=30)
