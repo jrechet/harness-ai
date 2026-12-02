@@ -217,7 +217,11 @@ class SwitchTests(unittest.TestCase):
                         "wc -l plugins/ai-sdlc/cli/ai_sdlc.py plugins/ai-sdlc/cli/aisdlclib/guard.py",
                         "git log --oneline -- plugins/ai-sdlc/cli/ai_sdlc.py plugins/ai-sdlc/cli/tests",
                         "git diff main -- cli/ai_sdlc.py cli/guard_hook.py", "ruff check ai_sdlc.py aisdlclib", "ls ai_sdlc.py\tship",
-                        "python3 -c 'print(1)' ai_sdlc.py ship", "cat <<EOF\npython3 ai_sdlc.py ship plan\nEOF", "echo 'unbalanced ai_sdlc.py ship"):
+                        "python3 -c 'print(1)' ai_sdlc.py ship", "cat <<EOF\npython3 ai_sdlc.py ship plan\nEOF", "echo 'unbalanced ai_sdlc.py ship",
+                        "git log --oneline -- \\\n  plugins/ai-sdlc/cli/ai_sdlc.py review", "wc -l \\\n  plugins/ai-sdlc/cli/ai_sdlc.py run",
+                        "cat > notes.md <<'END-OF-NOTES'\npython3 cli/ai_sdlc.py ship plan\nEND-OF-NOTES",
+                        "python3 plugins/ai-sdlc/cli/ai_sdlc.py ship --help", "python3 cli/ai_sdlc.py review -h",
+                        "ls # python3 cli/ai_sdlc.py ship plan", "git commit -m 'run $(python3 cli/ai_sdlc.py ship plan) later'"):
             with self.subTest(command=command):
                 self.assertFalse(guard.starts_a_skill(command))
                 self.assertEqual(self.call(command), (0, ""))
@@ -228,7 +232,10 @@ class SwitchTests(unittest.TestCase):
         for command in ('python3 "/p/cli/ai_sdlc.py" context --repo .', "python3.12 -I cli/ai_sdlc.py ticket check t.md", "./cli/ai_sdlc.py dev plan",
                         "cd /r && python3 cli/ai_sdlc.py qa gate", "FOO=1 python3 cli/ai_sdlc.py secu gate", "python3 cli/ai_sdlc.py size . | tee out",
                         "python3 cli/ai_sdlc.py status", "python3 cli/ai_sdlc.py review --base main", "python3 cli/ai_sdlc.py run investigate",
-                        "bash <<EOF\npython3 cli/ai_sdlc.py ship plan\nEOF", "git status\npython3 cli/ai_sdlc.py ship check"):
+                        "bash <<EOF\npython3 cli/ai_sdlc.py ship plan\nEOF", "git status\npython3 cli/ai_sdlc.py ship check",
+                        "# gather the context\npython3 /p/cli/ai_sdlc.py context dev --repo .", "cd /r # the repo\npython3 /p/cli/ai_sdlc.py context dev",
+                        "git checkout fix#12 && python3 /p/cli/ai_sdlc.py ship check", "python3 /p/cli/ai_sdlc.py \\\n  ship check plan.md",
+                        'echo "$(python3 /p/cli/ai_sdlc.py context qa --repo .)"', 'bash -c "python3 /p/cli/ai_sdlc.py ship check"'):
             with self.subTest(command=command):
                 self.assertTrue(guard.starts_a_skill(command))
         with open(os.path.join(PLUGIN, "cli", "ai_sdlc.py"), encoding="utf-8") as fh:
@@ -333,6 +340,26 @@ class SwitchTests(unittest.TestCase):
         self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, b"", b""))
         asked = subprocess.run([sys.executable, hook], input=payload, capture_output=True, env={**env, **ON}, timeout=30)
         self.assertEqual(asked.returncode, 2)
+
+
+class CommentAndContinuationTests(unittest.TestCase):
+    """A comment or a continued line hides nothing: found on 2026-12-02, a `#` hid every command after it."""
+
+    def code(self, command):
+        return guard.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": "."}), ON)[0]
+
+    def test_a_delivery_after_a_comment_or_on_a_continued_line_is_refused(self):
+        for command in ("# release\ngit tag v1.0.0", "ls # list\nnpm publish", "echo closes#12 && git tag v1.0.0",
+                        "git checkout fix#12 && npm publish", "git push \\\n  --tags", "npm \\\n publish",
+                        "cat <<END-NOTES\nnotes\nEND-NOTES\ngit tag v1.0.0"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(command), 2)
+
+    def test_what_a_comment_or_a_quoted_text_holds_is_not_run(self):
+        for command in ("ls # git tag v1.0.0", "# npm publish\nls", "git commit -m 'fix #12: document git tag v1.0.0'",
+                        'echo "# not a comment" && git status', "git log --grep '#12'", "echo a#b"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(command), 0)
 
 
 class HookTests(unittest.TestCase):

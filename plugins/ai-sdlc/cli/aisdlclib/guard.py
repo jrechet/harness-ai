@@ -121,7 +121,7 @@ _PASS = {("npx",), ("bunx",), ("pnpx",), ("npm", "exec"), ("npm", "x"), ("pnpm",
 _CRUDE = re.compile(r"\bgit\b[^\n;&|]{0,200}\btag\s+(?!-l\b|--list\b|-n\b|--contains\b|--sort\b|--points-at\b)\S|\bpush\b[^\n;&|]{0,200}(?:--tags|\btag\s)|"
                     r"\bgh\s+(?:release|workflow)\s+(?:create|run)|\b(?:npm|pnpm|yarn|cargo|twine|poetry)\s+(?:publish|upload)\b|"
                     r"\b(?:kubectl|helm|terraform)\s+(?:apply|upgrade|install|destroy)\b|\bmake\s+(?:deploy|release|livr|publish)", re.IGNORECASE)
-_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_]\w*)\1")
+_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][\w.-]*)\1")
 _TO_SHELL = re.compile(r"(?:^|[|;&(\s])(?:sudo\s+)?(?:/[\w/.-]*/)?(?:sh|bash|zsh|dash|ksh)\b")
 _READ_ONLY = re.compile(r"(?<!not )(?<!pas en )(?:read[- ]?only|lecture[- ]seule)", re.IGNORECASE)
 _PLACEHOLDER = re.compile(r"<[^<>\n]*>")
@@ -206,12 +206,23 @@ def _without_heredocs(command: str) -> tuple[str, list[str], list[str]]:
 
 
 def _join_lines(command: str) -> str:
-    """A newline outside quotes becomes a ";"."""
-    out, quote, escaped, line = [], "", False, ""
+    """A newline outside quotes becomes a ";". As in a shell, a backslash before the newline continues the
+    line, and a `#` that starts a word outside quotes opens a comment up to the end of its line: without
+    this, a comment line hid every command after it, and a continued line was cut in two."""
+    out, quote, escaped, line, comment = [], "", False, "", False
     for ch in command + "\n":
-        if ch == "\n" and not quote:
-            out.append(line)
-            line, escaped = "", False
+        if ch == "\n":
+            if escaped and not comment:        # a continued line: the backslash and the newline vanish
+                line, escaped = line[:-1], False
+                continue
+            if not quote:
+                out.append(line)
+                line, escaped, comment = "", False, False
+                continue
+        if comment:
+            continue
+        if ch == "#" and not quote and not escaped and (not line or line[-1].isspace()):
+            comment = True
             continue
         line += ch
         if escaped:
@@ -258,6 +269,7 @@ def _segments(command: str) -> list[tuple[list[str], list[str], list[str]]]:
     Redirections are removed with their target. Raises ValueError if the line cannot be split."""
     lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
+    lexer.commenters = ""      # comments are removed line by line in `_join_lines`; a `#` inside a word is a letter
     out: list[tuple[list[str], list[str], list[str]]] = []
     words: list[str] = []
     fed: list[str] = []
@@ -641,7 +653,7 @@ def _remember(marker: str) -> bool:
     return True
 
 
-def starts_a_skill(command: str) -> bool:
+def starts_a_skill(command: str, depth: int = 0) -> bool:
     """Whether a shell line runs the plugin's command line with one of the commands its skills call: the
     program of a simple command is `ai_sdlc.py`, or a Python interpreter given it as its script. A line that
     only names the file (a grep, a diff, an editor, a commit message) starts nothing."""
@@ -653,11 +665,14 @@ def starts_a_skill(command: str) -> bool:
         found = _heredoc_in(line)
         end = next((i for i in range(index, len(lines)) if lines[i].strip() == found[2]), None) if found else None
         if end is not None:
-            if _TO_SHELL.search(_blank_quotes(line)) and starts_a_skill("\n".join(lines[index:end])):
+            if _TO_SHELL.search(_blank_quotes(line)) and depth < 2 and starts_a_skill("\n".join(lines[index:end]), depth + 1):
                 return True
             index = end + 1
+    text = "\n".join(kept)
+    if depth < 2 and any(starts_a_skill(inner, depth + 1) for inner in _executed_inside(text)):
+        return True                    # `$(…)` and backticks run what they hold
     try:
-        segments = _segments(_join_lines("\n".join(kept)))
+        segments = _segments(_join_lines(text))
     except ValueError:
         return False
     for words, _, _ in segments:
@@ -665,13 +680,18 @@ def starts_a_skill(command: str) -> bool:
         if not argv:
             continue
         name, rest = argv[0].rsplit("/", 1)[-1], argv[1:]
+        if name in _SHELLS and "-c" in rest[:-1]:
+            if depth < 2 and starts_a_skill(rest[rest.index("-c") + 1], depth + 1):
+                return True
+            continue
         if re.fullmatch(r"python[0-9.]*", name):
             while rest and rest[0].startswith("-"):
                 rest = rest[1:]
             if not rest:
                 continue
             name, rest = rest[0].rsplit("/", 1)[-1], rest[1:]
-        if name == "ai_sdlc.py" and rest and rest[0] in SKILL_COMMANDS:
+        # asking a command for its help is reading the manual, not using the skill
+        if name == "ai_sdlc.py" and rest and rest[0] in SKILL_COMMANDS and not {"--help", "-h"} & set(rest):
             return True
     return False
 
