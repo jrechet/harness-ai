@@ -1,0 +1,12 @@
+{
+  "tokens": 53025,
+  "cache_read_tokens": 438237,
+  "output_tokens": 12577,
+  "turns": 31,
+  "duration_s": 118,
+  "denied": 1,
+  "denied_commands": [
+    "K=<work>/w-s5t5wlrm/kit; cd ../repo; python3 $K/cli/harness.py review --inventory . ; echo ----; python3 $K/cli/harness.py review . ; echo ----; python3 $K/cli/"
+  ],
+  "error": null
+}

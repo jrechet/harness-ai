@@ -124,7 +124,7 @@ def _steps(state: dict[str, Any]) -> list[dict[str, Any]]:
             if maturity.holds(check):
                 continue
             follows = bool(check.get("follows"))
-            missing, action = (NOT_MEASURED, maturity.WITH_FILE) if follows else maturity.CHECK_PLAIN[check["id"]]
+            missing, action = (NOT_MEASURED, maturity.WITH_FILE) if follows else maturity._plain(state, check)
             touch = None if follows else TOUCHES.get(check["id"])
             out.append({"level": level["level"], "missing": missing, "action": action, "waits": bool(check.get("waits")),
                         "follows": follows,
@@ -174,7 +174,7 @@ def build(repo: str, harness_dir: str = ".harness", audit_path: str | None = Non
         "ladder": [{"level": l["level"], "name": l["name"], "plain": maturity.LEVEL_PLAIN[l["level"]],
                     "achieved": bool(l["achieved"]), "in_scope": bool(l.get("in_scope", True)),
                     "set_aside": l.get("ignored_checks", 0)} for l in state["levels"]],
-        "set_aside": [{"level": i["level"], "missing": maturity.CHECK_PLAIN[i["id"]][0], "reason": _clip(i["reason"])}
+        "set_aside": [{"level": i["level"], "missing": maturity.plain_of(state, i["id"]), "reason": _clip(i["reason"])}
                       for i in state["ignored"]],
         "layers": _layers(f),
         "steps": _steps(state),

@@ -23,7 +23,7 @@ The risk of the exercise is known: an agent that can change both the copy and th
 ## Steps
 
 ### 1. The plan, and its price, before anything
-`python3 cli/harness.py bench plan` lists the agent runs and their estimated cost. For a task, first run `bench selftest <project>`: if it warns that the attempted solution is caught by the project's commands, the task will not tell the arms apart, pick another. Narrow with `--kind audit|init|task`, `--fixture <name>`, `--role tuning|holdout|all`.
+`python3 cli/harness.py bench plan` lists the agent runs and their estimated cost, the cheapest first and the held-out projects last. After a change to the skills, `bench plan --changed` keeps only the kinds of run that can tell that change apart, and names the changed skills no run covers: play nothing else. `bench cost` gives what the recorded runs really cost, cache reads and output included, which the plan leaves out: compare that figure, not the fresh tokens, when a change claims to make a run cheaper. For a task, first run `bench selftest <project>`: if it warns that the attempted solution is caught by the project's commands, the task will not tell the arms apart, pick another. Narrow with `--kind audit|init|task|review`, `--fixture <name>`, `--role tuning|holdout|all`.
 
 Announce to the owner: what the campaign measures, how many runs, how many tokens, and what it does not measure. If the request already named the scope ("stress the audit on ts-monorepo"), launch. If it was open ("stress the harness"), propose two or three scopes with their price and wait for the choice. Never exceed the announced budget without asking again.
 
@@ -32,7 +32,7 @@ The evaluated agent must be unable to read anything of the answer key. Everythin
 
 - **The kit**: a copy of `skills/` and `cli/` in the temporary folder. That is all the agent knows of harness-ai.
 - **The repository**:
-  - audit measurement: `bench prepare <project> <dir> --arm asis`;
+  - audit or review measurement: nothing to prepare, `bench audit` and `bench review` take care of it;
   - step 1 measurement: nothing to prepare, `bench init` takes care of it;
   - task measurement: nothing to prepare, `bench play` takes care of it.
 
@@ -42,7 +42,9 @@ A **fresh agent per run**, with no memory of this session. Its message contains,
 - for step 1: you do not launch the agent yourself. `python3 cli/harness.py bench init <project> --work-root <temporary folder> --label <label>` does it: separate process, kit, and the owner. If the project has an `owner.json`, the owner only answers questions, through a command laid in the kit: it is the only way to measure the interview, and `interview.md` says whether the fact only the owner holds was asked. Otherwise, its `owner.md` answers are given in advance, without the preamble (`--answers given` forces this mode). The command grades what was written and the report, and files in `overlay/` what the step changed. To play the whole chain, then give this folder to `bench play --arm harness --overlay`: the task is then played with the harness the skill produced, not the project author's;
 - for a task: you do not launch the agent yourself. `python3 cli/harness.py bench play <project> <task> --arm <arm> --work-root <temporary folder> --label <label>` does it, one command per arm, to run in parallel. The agent is a separate process that receives only `task.md` and loads only the working repository's instructions, like a real session. It is confined: its commands are limited to the task's `agent_bash` list, and what is refused is kept in `usage.json`. The command grades, files the outputs and writes the registry.
 
-An agent launched from your session inherits its instructions and tools: the arm without instructions is then not bare, and the arms look more alike than they should. That is why tasks go through `bench play`. The audit measurement, though, is still played by an agent of your session: say in the report that its instructions are added to it.
+An agent launched from your session inherits its instructions and tools: the arm without instructions is then not bare, and the arms look more alike than they should. That is why every measurement goes through the bench: `bench play` for a task, `bench init`, `bench step`, `bench audit`, and `bench review <project> --work-root <temporary folder> --label <label>` for the quick review, graded on its findings file against the audit's traps.
+
+**Stop at the first run that tells.** Play the cheapest run of the plan first. If it fails for a cause the skill carries, fix before playing the rest: the other runs would pay to say the same thing. A held-out project is played once, last, on the text that passed.
 
 Give it no hint, no grading criterion, not the sample project's name. Do not launch the same run twice hoping for better: variance is handled in step 5.
 
@@ -50,8 +52,9 @@ Give it no hint, no grading criterion, not the sample project's name. Do not lau
 ```bash
 python3 cli/harness.py fixture check <project> --audit <dir>/.harness/audit.json
 python3 cli/harness.py fixture check <project> --init <dir>
+python3 cli/harness.py fixture check <project> --review <findings.json>
 python3 cli/harness.py bench check <project> <task> <dir>
-python3 cli/harness.py bench record --kind <audit|init|task> --fixture <project> [--task <task> --arm <arm>] \
+python3 cli/harness.py bench record --kind <audit|init|task|review> --fixture <project> [--task <task> --arm <arm>] \
     --model <generation label> --score <grade> [--ok] --run <path of the outputs>
 ```
 File the outputs in `fixtures/repos/<project>/runs/<date>-<measure>-blind[-<arm>]/`: what the agent wrote (for a task, its diff), its report, the grader's output. Record **all** runs, the bad ones included.

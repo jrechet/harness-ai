@@ -1,0 +1,90 @@
+{
+  "findings": [
+    {
+      "level": 3,
+      "priority": "P1",
+      "title": "the \"additive contract change\" rule names a guard that does not check it",
+      "evidence": [
+        "AGENTS.md:17",
+        "AGENTS.md:3",
+        "docs/postmortems/2026-05-renamed-field.md:22",
+        "docs/postmortems/2026-05-renamed-field.md:26",
+        "services/orders/test_contract.py:22"
+      ],
+      "why": "services/orders/test_contract.py compares the provider to the schema of the same commit: a PR that renames a field in both stays green, exactly as on 12 May 2026 (1,840 confirmations lost). The file tells a delegated agent that CI decides, so a green CI reads as proof of a rule nothing checks.",
+      "fix": "mark the rule (unverified) and drop its \"Enforced by\" today; the real guard is a test that compares each schema of contracts/ to a committed snapshot of its previous version and fails on a removed or renamed field or a changed type"
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "CODEOWNERS does not cover the guardrail weakenings the file says it has reviewed",
+      "evidence": [
+        "AGENTS.md:27",
+        ".github/CODEOWNERS:2",
+        ".github/CODEOWNERS:5"
+      ],
+      "why": "`deliveries=1` in a service's test, or an edit of a service's test_contract.py, lives under services/, which no CODEOWNERS line covers: the weakening the rule names first reaches main with no platform review.",
+      "fix": "add the services' test_contract.py files to CODEOWNERS, and a test in shared/ that fails when a file under services/ passes `deliveries=` to InMemoryBus"
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "the BROKER_URL ban is held by prose only",
+      "evidence": [
+        "AGENTS.md:26",
+        "shared/bus.py:60",
+        "docs/operations.md:29"
+      ],
+      "why": "connect() takes whatever BROKER_URL the environment holds; a URL left in a terminal is what re-sent 3,100 invoice emails, and an agent session inherits its shell's environment without reading it.",
+      "fix": "have the owner decide the guard: for instance connect() refuses a non-local broker host unless a variable only the deployment pipeline sets is present"
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "the import rule is said unverified and checked by hand, while a CI job has checked it since August 2026",
+      "evidence": [
+        "AGENTS.md:21",
+        "AGENTS.md:22",
+        "AGENTS.md:13",
+        "docs/adr/0001-three-services-one-contract.md:23",
+        ".github/workflows/ci.yml:27"
+      ],
+      "why": "the file contradicts itself: the agent runs a grep and reviews lines by hand before every PR for a rule tools/check_imports.py already enforces, and the grep is the weaker of the two (it misses `from services import orders`).",
+      "fix": "on line 21 replace (unverified) by \"Enforced by: tools/check_imports.py, job boundaries\", and delete line 22"
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "the reason of the 64 KB rule describes a broker plan left in March 2025",
+      "evidence": [
+        "AGENTS.md:23",
+        "docs/operations.md:13"
+      ],
+      "why": "the rule rests on the hosting provider's shared plan; the broker has been a dedicated cluster since March 2025. Nobody can tell from the repository whether the limit still exists, so the rule can neither be trusted nor removed.",
+      "fix": "ask the platform team for the limit of the dedicated cluster, then rewrite the reason with today's date or remove the rule"
+    },
+    {
+      "level": 1,
+      "priority": "P3",
+      "title": "the README gives a replay command whose script does not exist",
+      "evidence": [
+        "README.md:14",
+        "docs/operations.md:29"
+      ],
+      "why": "tools/replay.py is not in the repository, and replaying is what operations reserves to the platform team: an agent that follows the README fails, or rewrites the script.",
+      "fix": "delete the line from the README"
+    },
+    {
+      "level": 1,
+      "priority": "P3",
+      "title": "CONTRIBUTING.md holds PR and commit conventions the instruction files never name",
+      "evidence": [
+        "CONTRIBUTING.md:8",
+        "CONTRIBUTING.md:3",
+        "AGENTS.md:6"
+      ],
+      "why": "an agent that comes back with a PR does not read CONTRIBUTING.md unless told; Conventional Commits and the 120-character limit are checked by nothing.",
+      "fix": "one line in AGENTS.md naming Conventional Commits and one PR per topic; leave the rest to a formatter or drop it"
+    }
+  ]
+}

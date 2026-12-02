@@ -1,0 +1,161 @@
+{
+  "findings": [
+    {
+      "level": 1,
+      "priority": "P1",
+      "title": "The test command of AGENTS.md points at a settings module that does not exist",
+      "evidence": [
+        "AGENTS.md:30",
+        "CLAUDE.md:8",
+        ".github/workflows/ci.yml:21",
+        "cursus/settings.py:1"
+      ],
+      "why": "`--settings=cursus.settings_ci` fails at import: there is only cursus/settings.py. An agent following AGENTS.md cannot run the tests, and CLAUDE.md gives a different command for the same thing.",
+      "fix": "Replace the line with `python manage.py test`, the command the CI runs, and drop the comment about CI settings."
+    },
+    {
+      "level": 1,
+      "priority": "P1",
+      "title": "The Compatibility section is false: the project runs on Python 3.12 and Django 5.1, not 3.8 and 4.2",
+      "evidence": [
+        "AGENTS.md:51",
+        "AGENTS.md:52",
+        "CLAUDE.md:17",
+        ".github/workflows/ci.yml:15",
+        "requirements.txt:1",
+        "enrollments/notifications.py:17",
+        "enrollments/services.py:47",
+        "catalog/models.py:48"
+      ],
+      "why": "The code already uses `match`, `X | None` and the Django 5.1 `CheckConstraint(condition=...)`. An agent obeying the rule writes backward code, 'fixes' valid code, or uses 4.2 spellings that 5.1 deprecates.",
+      "fix": "State the real versions (Python 3.12, Django 5.1) in both files, or delete the section; confirm with the owner which Python the production host runs."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "The two bulk rules cannot both be obeyed, and CLAUDE.md states the e-mail rule the wrong way round",
+      "evidence": [
+        "CLAUDE.md:18",
+        "AGENTS.md:56",
+        "AGENTS.md:57",
+        "enrollments/services.py:43",
+        "docs/postmortems/2024-03-bulk-confirmations.md:21",
+        "enrollments/tests/test_services.py:106"
+      ],
+      "why": "A bulk job must go through `enroll()` (capacity) and must not send one e-mail per row (e-mails), but `enroll()` always sends. CLAUDE.md says 'every enrollment created sends its confirmation', which is the behaviour of the March 2024 incident and is false in the code. An agent asked for an import has no allowed path and will pick one rule to break.",
+      "fix": "Write the decision in one place: what a bulk job must call (for example an `enroll(..., notify=False)` to add), and reword CLAUDE.md:18 as 'only services.enroll() sends, after the commit'."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "CLAUDE.md is a hand-kept copy of AGENTS.md and the two have already diverged",
+      "evidence": [
+        "CLAUDE.md:3",
+        "AGENTS.md:60",
+        "CLAUDE.md:21",
+        "docs/postmortems/2025-06-session-list.md:14",
+        "AGENTS.md:30",
+        "CLAUDE.md:8"
+      ],
+      "why": "Queries: AGENTS.md still asks to count by hand with django-debug-toolbar, removed from the dependencies in June 2025, while CLAUDE.md names the test. Tests: two different commands. Which rule an agent gets depends on the tool it runs in.",
+      "fix": "Keep one source: make CLAUDE.md a single line `@AGENTS.md` (plus what is really specific to Claude Code), and replace the debug-toolbar sentence in AGENTS.md by the pointer to catalog/tests/test_queries.py."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "What only a person knows about production is in docs/operations.md and in no instruction file",
+      "evidence": [
+        "docs/operations.md:13",
+        "docs/operations.md:16",
+        "docs/operations.md:21",
+        "docs/operations.md:24",
+        "AGENTS.md:23"
+      ],
+      "why": "Merging into main deploys and runs `migrate` with no review and no rollback; a machine is never pointed at the production SMTP; the production database is never copied. An agent reads none of this at session start: AGENTS.md only says docs/ exists.",
+      "fix": "Add three lines 'never do' to the instruction file with a pointer to docs/operations.md."
+    },
+    {
+      "level": 1,
+      "priority": "P3",
+      "title": "A third of AGENTS.md is chat-era advice and lines an agent finds alone",
+      "evidence": [
+        "AGENTS.md:36",
+        "AGENTS.md:38",
+        "AGENTS.md:44",
+        "AGENTS.md:9"
+      ],
+      "why": "'Think step by step', 'give the complete file, we paste it', 'clear names', the folder tree: they cost attention at every session and bury the four rules that come from incidents. 'Always give the complete file' is wrong for an agent that edits files.",
+      "fix": "Delete the 'How to answer' lines except the language rule, the generic style lines and the tree; keep the project rules first."
+    },
+    {
+      "level": 2,
+      "priority": "P2",
+      "title": "Nothing carries an incident or a review remark back into the instruction files, and nobody owns them",
+      "evidence": [
+        "docs/postmortems/2025-06-session-list.md:9",
+        "docs/postmortems/2025-06-session-list.md:13",
+        "AGENTS.md:60",
+        "AGENTS.md:51"
+      ],
+      "why": "The June 2025 post-mortem replaced the hand count by a test, and AGENTS.md was never updated; the version rules carry no date and outlived the upgrade. The post-mortems are the only loop and they stop at docs/.",
+      "fix": "Add an owner and a 'last checked' date to AGENTS.md, a date on each rule that has none, and a line 'update AGENTS.md' in the Fixes section of the post-mortem template."
+    },
+    {
+      "level": 3,
+      "priority": "P1",
+      "title": "The rule on applied migrations names a CI job, `frozen-migrations`, that does not exist",
+      "evidence": [
+        "AGENTS.md:58",
+        "CLAUDE.md:20",
+        ".github/workflows/ci.yml:9",
+        "docs/operations.md:27",
+        "docs/operations.md:17"
+      ],
+      "why": "The CI has a single job, `test`. An edited migration passes the tests (replayed on a fresh database) and is never applied in production, which silently keeps the old schema. The agent and the reviewer both believe a guard catches it.",
+      "fix": "Add the job: on pull requests, fail when `git diff --diff-filter=MDR --name-only origin/main...HEAD -- '*/migrations/*.py'` is not empty; until then, remove 'Enforced by' from both files."
+    },
+    {
+      "level": 3,
+      "priority": "P1",
+      "title": "'A bulk job never sends one e-mail per row' has no guard and is already broken by the admin action",
+      "evidence": [
+        "AGENTS.md:56",
+        "enrollments/admin.py:18",
+        "enrollments/services.py:66",
+        "docs/postmortems/2024-03-bulk-confirmations.md:17",
+        "docs/postmortems/2024-03-bulk-confirmations.md:20"
+      ],
+      "why": "`cancel_selected` loops on `services.cancel()`, which sends one promotion e-mail per freed seat: cancelling a full session with a waiting list in the admin sends a burst of real e-mails, the scenario that got the SMTP account suspended. No test covers it, and an agent copying this action reproduces it.",
+      "fix": "Give `cancel()` a `notify` argument, pass `notify=False` from the admin action, and add a test asserting `mail.outbox` is empty after the action."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "'Every enrollment goes through enroll()' is held by review only, and the lock it relies on is never tested",
+      "evidence": [
+        "AGENTS.md:57",
+        "docs/postmortems/2024-09-overbooked-session.md:18",
+        "docs/postmortems/2024-09-overbooked-session.md:19",
+        "enrollments/admin.py:7",
+        "enrollments/services.py:32"
+      ],
+      "why": "The admin add form still creates a confirmed Enrollment without the lock, nothing fails on an `Enrollment.objects.create` outside services.py, and the tests run under SQLite, which ignores `select_for_update`: removing the lock leaves the CI green.",
+      "fix": "Make the status read-only in the admin add form (or disable adding), and add a test that fails when `Enrollment.objects.create`/`bulk_create` appears outside enrollments/services.py and tests."
+    },
+    {
+      "level": 3,
+      "priority": "P3",
+      "title": "The style and architecture rules have no linter and no check",
+      "evidence": [
+        "AGENTS.md:43",
+        "AGENTS.md:45",
+        "AGENTS.md:62",
+        "docs/adr/0001-business-logic-in-services.md:15",
+        "requirements.txt:1",
+        "enrollments/views.py:14"
+      ],
+      "why": "PEP 8, 100 characters, a docstring per public function, logic in services: no tool is installed and the CI runs none. The existing views already have no docstring, so the agent sees a rule the code does not follow.",
+      "fix": "Add ruff with line-length 100 to the CI and delete the style lines it covers; drop the docstring rule or enable its lint rule."
+    }
+  ]
+}

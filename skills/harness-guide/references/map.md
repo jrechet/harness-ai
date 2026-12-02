@@ -16,10 +16,12 @@ Not sure which of the lines below fits: `harness-guide`, the skill that reads th
 | Know where the repository stands, what the next step is, go up one level, or stop at one | `harness-step` | `harness-audit` for a full review |
 | Keep the level in view above the prompt while you work | the plugin harness-hud, a Claude Code mod installed apart from this one (its install line is in the README, under "Install the skills"); its command harness-hud opens the pane | it only shows the state last written: `harness-medals` to have it explained, `harness-step` to move |
 | Have the level told as a medal, the unlocked achievements, a badge or the medals page | `harness-medals` | it changes nothing but its medals file: to move, `harness-step` |
+| Get a quick review without the step-by-step path: what is there, what the setup does not do, what is wrong level by level with P1, P2, P3; then have only what you name fixed ("fix the P1 of level 2"). Also to understand a setup you did not write, a large agent framework included | `harness-review` | `harness-audit` for one verdict per file and a written report; `harness-init` then `harness-step` to be guided through the whole setup |
 | Audit an existing setup: is each rule, skill, agent, script and workflow in its place, what still serves | `harness-audit` | `harness-design` for one piece only |
 | Have one skill, agent or rule reviewed and explained: what is good, what is weak, which concept is behind it; nothing is written, no level is mentioned | `harness-coach` | `harness-design` to place the pieces and set up the files |
 | Create one skill, agent, rule, hook or tool, or put an existing one right: "skill or agent?", "should this be code?", "where do I put this?" | `harness-design` | `harness-coach` to understand first, without changing anything |
 | Turn what happened in PRs and reviews (`rule:` comments, fixes after the fact, reverts) into rules | `harness-harvest` | `harness-audit` if no change is wanted |
+| Make a video game with an agent: the development loop sized to one hour, a jam or weeks, the engine's traps, and the lines an `AGENTS.md` needs for a game | `harness-game` | `harness-init` for a repository that is not a game; the game's design (concept, mechanics to cut) is the owner's |
 
 ## A team's path from ticket to production (plugin `harness-ai`)
 
@@ -43,10 +45,12 @@ Not sure which of the lines below fits: `harness-guide`, the skill that reads th
 
 ## Neighbours that are often confused
 
+- **review, the guided path, or audit?** A first look that writes nothing and leaves you the choice of what to fix: `harness-review`. The whole setup built with you, one level at a time: `harness-init`, then `harness-step`. One verdict on every file, with removals and a report kept in the repository: `harness-audit`.
 - **init, step or audit?** Nothing yet, or a long file to redo: `harness-init`. Level 1 reached and you want the next thing: `harness-step`. You want a verdict on everything that exists, with removals: `harness-audit`.
 - **coach or design?** Both read one piece with the same grid. `harness-coach` explains and stops: what holds, what does not, in named concepts. `harness-design` shows the plan and sets up the files.
 - **design or audit?** One piece, new or existing: `harness-design`. The whole setup: `harness-audit`.
 - **harvest or audit?** Evidence from real PRs, with a PR of changes: `harness-harvest`. A review of what exists today: `harness-audit`.
+- **game or init?** A video game: `harness-game`, which writes the instruction lines a game needs and sets up its loop. Any other repository: `harness-init`.
 - **step or medals?** Both start from the same measurement; `harness-medals` only shows it, `harness-step` acts on it.
 - **flow-place or harness-design?** A step of a team workflow spanning tickets and repositories: `flow-place`. A rule, script or hook inside one repository: `harness-design`.
 - **review or secu?** Both only comment. `secu` runs the scanners and looks at the sensitive places; `review` reads the whole change.
@@ -61,6 +65,7 @@ The `harness-ai` plugin installs the whole repository, so both command lines are
 | `harness target` | declares where you want to stop: beyond it, nothing is proposed |
 | `harness ignore` | sets a check of the levels aside, with its reason: the level is then reached without it, shown as set aside; alone, lists the checks |
 | `harness session` | `measure`: what one Claude Code session cost (an estimate for the whole session, and output tokens by skill), how many prompts you typed and how many tool calls were refused or interrupted; `note "…"`: your own words on what suited you or not; `list`: the sessions measured. Kept on the machine, nothing is sent |
+| `harness review` | what is there (every instruction file, skill, agent, command, hook and workflow, with its size) and what is wrong level by level, each finding P1 to P3; `--inventory` for the list alone, `--findings` to check and merge what a reader found, `--level` and `--priority` for the list to fix. Writes nothing |
 | `harness rules` | each rule of `AGENTS.md`, its date, its guardrail, its why |
 | `harness medals` | the medal and the achievements, `--page` for the page |
 | `harness commands` | the commands an agent does not guess: what the CI really runs |
@@ -68,15 +73,16 @@ The `harness-ai` plugin installs the whole repository, so both command lines are
 | `harness place` | where a piece of a harness goes, from closed questions (`grid`, `one`, `plan`); `review` tells an existing piece as named concepts |
 | `harness report` | a one-page HTML assessment, always in the same format |
 | `harness serve` | a local page that follows the state (http://127.0.0.1:8787) |
+| `harness game` | the video-game profile: `loop` (the pieces of a game's development loop for its scale), `detect`, `set`, `command`, `run` (judges a run by its exit code, its error lines and the game's ready line), `runner`, `instructions`, `profile` |
 | `harness flow` | a ticket workflow on paper: `fit`, `new`, `check`, `place`, `next`, `status` |
 | `harness harvest` | the GitHub evidence `harness-harvest` reads |
-| `harness audit` | checks the file `harness-audit` writes |
+| `harness audit` | `check`: the file `harness-audit` writes is one `harness status` counts; `render`: the report of that audit in its fixed sections, written from the file |
 | `harness fixture`, `harness bench`, `harness keys`, `harness progress` | for this repository's own maintenance: sample projects, the task bench, answer keys, the progress plan |
 | `ai_sdlc.py context`, `ai_sdlc.py status` | what the base checklists are and what the team added in its repository |
 | `ai_sdlc.py review`, `ai_sdlc.py size`, `ai_sdlc.py dev`, `ai_sdlc.py ticket`, `ai_sdlc.py qa`, `ai_sdlc.py secu`, `ai_sdlc.py ship`, `ai_sdlc.py run` | the deterministic half of each `ai-sdlc` skill |
 | `ai_sdlc.py ci` | the same gates in a pipeline: `ci pr` on a pull request, `ci main` on the delivery branch |
 | `ai_sdlc.py measure` | a team's pull-request signals over a period, agent authors apart |
-| `ai_sdlc.py guard` | says whether a shell command delivers (tag, publish, deploy); the plugin's hook refuses it |
+| `ai_sdlc.py guard` | says whether a shell command delivers (tag, publish, deploy); the plugin's hook refuses it where the guardrail was asked for (`AI_SDLC_GUARD=1` in the repository's settings or the session's environment) or once a skill of the plugin was used in the session, and nowhere else |
 | `ai_sdlc.py fixture` | grades the sample cases of the plugin |
 
 ## Where to read more

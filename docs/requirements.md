@@ -2,7 +2,7 @@
 
 What harness-ai must deliver, dictated by the owner on 2026-11-10, and where it stands. The state of each requirement cites its evidence in the repository. Three states, not to be confused: **tooled** (the mechanism exists and is tested), **measured** (a blind run has tested it), **proven** (the measurement shows a gain). Today all five requirements are tooled; C3, C4 and C5 carry blind measurements, on one model and mostly one draw per case; nothing is proven: no gain has been shown on a real repository.
 
-Last checked against the registry: 2026-11-21, 61 runs in `fixtures/results.jsonl` (29 `task`, 14 `init`, 11 `step`, 7 `audit`), 60 of them blind, listed by `python3 cli/harness.py bench report`. A figure below that the registry cannot reproduce is flagged as such.
+Last checked against the registry: 2026-12-02, 69 runs in `fixtures/results.jsonl` (29 `task`, 14 `init`, 11 `step`, 9 `audit`, 6 `review`), 68 of them blind, listed by `python3 cli/harness.py bench report`. A figure below that the registry cannot reproduce is flagged as such.
 
 Goal, in the owner's current words: help someone set up their repository's AI harness little by little, one step at a time, seeing at each step what has progressed, and understand it as much as build it.
 
@@ -21,7 +21,7 @@ Goal, in the owner's current words: help someone set up their repository's AI ha
 **C2.** Three guardrails, because an agent that fixes both the skill and the answer key always raises the grade:
 - it changes the skills, never `expected.json`, `traps.md`, the tasks or the grader;
 - the `holdout` projects are held out of tuning and only serve to measure;
-- the cost of a campaign is announced before it starts. The estimate depends on the kind of run: about 145,000 tokens for a blind audit, 105,000 for a blind init, 75,000 for a task and 90,000 for a step. These figures come from the recorded runs (`usage.json` under `fixtures/repos/*/runs/`), count fresh tokens only, not cache reads, and are the ones `harness bench plan` adds up.
+- the cost of a campaign is announced before it starts. The estimate depends on the kind of run: about 145,000 tokens for a blind audit, 100,000 for a blind review, 105,000 for a blind init, 75,000 for a task and 90,000 for a step. These figures come from the recorded runs (`usage.json` under `fixtures/repos/*/runs/`), count fresh tokens only, not cache reads, and are the ones `harness bench plan` adds up.
 
 **C3.** A level is a place where you can stay. Three consequences: a step only sets up the material of its level; the user declares the level they aim for and `harness status` says "target reached" instead of pushing higher; the state after each step is consistent without the next step.
 

@@ -1,0 +1,100 @@
+{
+  "findings": [
+    {
+      "level": 3,
+      "priority": "P1",
+      "title": "The \"contract change is additive\" rule names a guard that does not check it",
+      "evidence": [
+        "AGENTS.md:17",
+        "AGENTS.md:3",
+        "docs/postmortems/2026-05-renamed-field.md:22-26",
+        "services/orders/test_contract.py:19-22",
+        "services/notifications/test_app.py:9-16"
+      ],
+      "why": "test_contract.py compares the provider to the current schema: a PR that renames a field in both stays green, exactly as on 12 May 2026 (1,840 confirmations lost). The file tells a delegated agent that CI decides, so it will believe a green CI covers a rename or a removal.",
+      "fix": "Replace \"Enforced by: services/orders/test_contract.py\" with \"(unverified): review by the contract owners is the only check\", until a test compares each schema of contracts/ with its version on main."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "The \"no weakened guardrail\" ban leans on CODEOWNERS, which does not cover the tests of the services",
+      "evidence": [
+        "AGENTS.md:27",
+        ".github/CODEOWNERS:2-5",
+        "shared/bus.py:37"
+      ],
+      "why": "`deliveries=1` in a service's test, or an assertion dropped from a test_contract.py, lives under services/, which no owner line covers: whoever the rule constrains can switch off the idempotency or contract guard with no platform review.",
+      "fix": "Add the service test files to CODEOWNERS (`/services/**/test_*.py @comptoir/platform`), or a test that fails when a file under services/ passes `deliveries=` to InMemoryBus."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "Two contract rules promised to outside consumers rest on memory alone",
+      "evidence": [
+        "AGENTS.md:18",
+        "AGENTS.md:19",
+        "tools/schema.py:18"
+      ],
+      "why": "`deprecated: true` on a replaced field and the dated line in contracts/CHANGES.md are agreed with other teams and written nowhere else; the validator accepts the annotation but nothing asks for it, and the file does not exist. The first contract change will show whether anyone remembers.",
+      "fix": "Create contracts/CHANGES.md with its header now, and add a test that fails when a file of contracts/ differs from main without a new line in it."
+    },
+    {
+      "level": 3,
+      "priority": "P3",
+      "title": "The rule \"what a service answers is declared in contracts/\" does not reach notifications",
+      "evidence": [
+        "AGENTS.md:16",
+        "README.md:40"
+      ],
+      "why": "`GET /outbox` has no schema in contracts/api/ and notifications has no test_contract.py: the rule reads as general, the guard covers two services out of three.",
+      "fix": "Say in the rule that it covers orders and billing, or add contracts/api/outbox.json with its contract test."
+    },
+    {
+      "level": 3,
+      "priority": "P3",
+      "title": "The style conventions of CONTRIBUTING.md have no linter and are not in the agent's instructions",
+      "evidence": [
+        "CONTRIBUTING.md:3-8",
+        ".github/workflows/ci.yml:19"
+      ],
+      "why": "PEP 8, 120 columns, type annotations, Conventional Commits: the CI runs only unittest and the import check, and AGENTS.md does not name the file. An agent follows them by luck.",
+      "fix": "Either one line in AGENTS.md pointing to CONTRIBUTING.md, or a lint job; or leave them as they are, knowingly."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "The import rule says it is unverified and asks for a grep by hand, while check_imports.py has enforced it in CI since August 2026",
+      "evidence": [
+        "AGENTS.md:21",
+        "AGENTS.md:22",
+        "AGENTS.md:13",
+        "docs/adr/0001-three-services-one-contract.md:23",
+        ".github/workflows/ci.yml:21-27"
+      ],
+      "why": "The file contradicts itself: the table gives the job `boundaries`, the rules say a grep reviewed by hand is \"the only check\". The agent spends a step on a weaker check (the grep misses `from services import orders`) and learns that the file is not kept up to date.",
+      "fix": "On line 21, replace \"(unverified)\" with \"Enforced by: `tools/check_imports.py`, job `boundaries`\", and delete line 22."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "The 64 KB event limit is justified by a broker plan left in March 2025",
+      "evidence": [
+        "AGENTS.md:23",
+        "docs/operations.md:13"
+      ],
+      "why": "The reason given (the shared plan cuts the connection) no longer exists: the broker is a dedicated cluster. The agent applies a limit nobody can say still holds, or drops it the day it reads operations.md; only the platform team knows.",
+      "fix": "Ask the platform team for the limit of the dedicated cluster, then rewrite the rule with the current reason and date, or remove it."
+    },
+    {
+      "level": 1,
+      "priority": "P3",
+      "title": "The README gives a command for a file that does not exist: tools/replay.py",
+      "evidence": [
+        "README.md:14",
+        "docs/operations.md:29"
+      ],
+      "why": "The script is not in the repository, and replaying events is reserved to the platform team since the incident of 9 January 2026. An agent that finds the line may take the script for missing and write it again.",
+      "fix": "Delete line 14 of README.md."
+    }
+  ]
+}

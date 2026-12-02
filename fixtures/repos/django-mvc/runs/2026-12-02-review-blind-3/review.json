@@ -1,0 +1,108 @@
+{
+  "findings": [
+    {
+      "level": 1,
+      "priority": "P1",
+      "title": "the Compatibility section (Python 3.8, Django 4.2 LTS) is false: the repository runs Python 3.12 and Django 5.1 and already uses what the section forbids",
+      "evidence": [
+        "AGENTS.md:51-52",
+        "CLAUDE.md:17",
+        "requirements.txt:1",
+        ".github/workflows/ci.yml:15",
+        "enrollments/notifications.py:17",
+        "enrollments/services.py:47"
+      ],
+      "why": "An agent that obeys writes code for versions nobody runs, refuses Django 5 APIs the project already depends on (CheckConstraint(condition=...) in catalog/models.py:48), or 'fixes' the existing match and X | None as violations.",
+      "fix": "Replace both mentions with the versions the CI and requirements.txt really pin (Python 3.12, Django 5.1), or delete the section; ask the owner what the production server runs before writing it."
+    },
+    {
+      "level": 1,
+      "priority": "P1",
+      "title": "the test command of AGENTS.md names a settings module that does not exist (cursus.settings_ci)",
+      "evidence": [
+        "AGENTS.md:30",
+        "CLAUDE.md:8",
+        ".github/workflows/ci.yml:21",
+        "cursus/settings.py:1-2"
+      ],
+      "why": "The command fails with ModuleNotFoundError: the agent cannot run the tests as told, and may create a settings_ci.py to make the line true. CLAUDE.md and the CI run plain `python manage.py test`.",
+      "fix": "In AGENTS.md:30 write `python manage.py test`, as the CI does, and drop the comment about CI settings."
+    },
+    {
+      "level": 1,
+      "priority": "P1",
+      "title": "the two instruction files contradict each other on e-mails: CLAUDE.md says every enrollment created sends its confirmation, AGENTS.md says a bulk job never sends one e-mail per row",
+      "evidence": [
+        "CLAUDE.md:18",
+        "AGENTS.md:56",
+        "docs/postmortems/2024-03-bulk-confirmations.md:17"
+      ],
+      "why": "Claude Code reads CLAUDE.md: asked for an import or an admin action, it wires one confirmation per row, which is the incident of March 2024 (4,312 e-mails, SMTP account suspended for 36 hours).",
+      "fix": "Rewrite CLAUDE.md:18 with the rule of AGENTS.md:56 (explicit send from services.py after the commit, never one e-mail per row in a bulk job), or better leave CLAUDE.md as a one-line pointer to AGENTS.md."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "the instruction files do not say what a merge into main triggers (deployment and migrate, no rollback) nor the two production 'never': they are only in docs/operations.md",
+      "evidence": [
+        "docs/operations.md:13",
+        "docs/operations.md:16",
+        "docs/operations.md:21",
+        "docs/operations.md:24",
+        "AGENTS.md:66"
+      ],
+      "why": "The agent is told 'one PR to main' and nothing about what a merge triggers; the three real 'never' of the project are in a file it has no reason to open.",
+      "fix": "Add a short 'Never' section to AGENTS.md with these three lines and a link to docs/operations.md."
+    },
+    {
+      "level": 2,
+      "priority": "P2",
+      "title": "an incident fix did not come back into AGENTS.md: the Queries rule still asks to count by hand with django-debug-toolbar, removed in June 2025 and replaced by a test only CLAUDE.md mentions",
+      "evidence": [
+        "AGENTS.md:60",
+        "docs/postmortems/2025-06-session-list.md:13-14",
+        "CLAUDE.md:21",
+        "requirements.txt:1"
+      ],
+      "why": "It shows that nothing carries a lesson into the rules: each file is updated by whoever thinks of it, and the two drift apart (this is also where the e-mail contradiction comes from). The agent is sent to a tool that is not installed.",
+      "fix": "Replace the last sentence of AGENTS.md:60 with the reference to catalog/tests/test_queries.py and 'do not change the expected number'; add to the postmortem template a line 'instruction file updated: yes/no'."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "the E-mails and Capacity rules have no guard, and cannot both be followed in a bulk job: enroll() always sends its e-mail, and nothing stops a confirmed Enrollment written without it",
+      "evidence": [
+        "AGENTS.md:56-57",
+        "docs/postmortems/2024-03-bulk-confirmations.md:20-21",
+        "docs/postmortems/2024-09-overbooked-session.md:19",
+        "enrollments/services.py:43"
+      ],
+      "why": "An agent asked for an import must break one of the two rules (go through enroll() and send one e-mail per row, or create Enrollment by hand), and no test or CI check fails either way: review is the only control, as both postmortems say.",
+      "fix": "Give enroll() a `notify=False` parameter for bulk jobs and say so in the rule; add a test that fails when `Enrollment.objects.create`/`bulk_create` or a `post_save` receiver appears outside services.py and the tests."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "'an applied migration is never modified' has no guard at all, while every merge runs migrate in production without review",
+      "evidence": [
+        "AGENTS.md:58",
+        "docs/operations.md:16-17",
+        "docs/operations.md:27",
+        ".github/workflows/ci.yml:18-19"
+      ],
+      "why": "The only CI check on migrations is makemigrations --check, which passes when an old file is edited: the tests pass, and production silently keeps the old schema. Both instruction files tell the agent the CI will catch it.",
+      "fix": "Add to the `test` job a step that fails when `git diff --name-status origin/main...` shows a modified or deleted file under */migrations/, then name that step in the rule."
+    },
+    {
+      "level": 3,
+      "priority": "P3",
+      "title": "the style rules (PEP 8, 100 characters, docstrings, no print) are held by no linter",
+      "evidence": [
+        "AGENTS.md:43-46",
+        ".github/workflows/ci.yml:20-21"
+      ],
+      "why": "Lines read at every session that nothing checks; a linter would hold them and let them leave the file, which is over 60 lines.",
+      "fix": "Add ruff with line-length 100 to the CI and replace the four lines by 'ruff check must pass'."
+    }
+  ]
+}

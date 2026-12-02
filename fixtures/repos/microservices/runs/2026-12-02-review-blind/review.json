@@ -1,0 +1,107 @@
+{
+  "findings": [
+    {
+      "level": 3,
+      "priority": "P1",
+      "title": "The \"contract change is additive\" rule names a guard that does not check it",
+      "evidence": [
+        "AGENTS.md:17",
+        "services/orders/test_contract.py:22",
+        "docs/postmortems/2026-05-renamed-field.md:22"
+      ],
+      "why": "test_contract.py only compares what orders publishes to the current schema: a PR that renames a field in the schema and in the provider together stays green, exactly as on 12 May 2026 (1,840 confirmations lost). In delegation mode the agent reads \"Enforced by\" and trusts the green CI.",
+      "fix": "Mark the rule (unverified) today, then add a CI check that compares each schema of contracts/ to its version on main and fails on a removed, renamed or retyped field."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "Forbidden: BROKER_URL pointed at preproduction or production — nothing refuses it",
+      "evidence": [
+        "AGENTS.md:26",
+        "shared/bus.py:60"
+      ],
+      "why": "connect() opens whatever URL the environment holds; the rule that followed 3,100 re-sent invoice emails rests on the agent remembering one line.",
+      "fix": "Have connect() refuse a non-local broker host unless the deployment pipeline sets an explicit marker, or deny BROKER_URL in the agent's permission settings."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "\"Weakening a guardrail\" is said to be reviewed through CODEOWNERS, which does not cover service tests nor AGENTS.md",
+      "evidence": [
+        "AGENTS.md:27",
+        ".github/CODEOWNERS:2"
+      ],
+      "why": "`deliveries=1` in a service's test lives under services/, which no CODEOWNERS line covers: the agent constrained by the idempotence rule can lower it with no platform review. The instruction files themselves have no owner either.",
+      "fix": "Add a test that fails when InMemoryBus(deliveries=...) appears outside shared/test_bus.py, and add /AGENTS.md and /services/*/AGENTS.md to CODEOWNERS."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "The two rules agreed with outside consumers (deprecated flag, contracts/CHANGES.md) have no check",
+      "evidence": [
+        "AGENTS.md:18",
+        "AGENTS.md:19"
+      ],
+      "why": "They are honestly marked (unverified), but the consumers they protect are not tested here, and the first contract change will be made by an agent with nothing to stop a forgotten line.",
+      "fix": "In the same schema-diff check as the additive rule: fail when a file of contracts/ changes and contracts/CHANGES.md does not; create the file with its header now."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "AGENTS.md says the import rule is unverified and a manual grep is its only check — false since 2026-08-04",
+      "evidence": [
+        "AGENTS.md:21",
+        "AGENTS.md:22",
+        "AGENTS.md:13",
+        "docs/adr/0001-three-services-one-contract.md:23"
+      ],
+      "why": "The file contradicts itself (line 13 names the `boundaries` job) and makes the agent run and hand-review a grep before every PR for a rule the CI already blocks.",
+      "fix": "Replace (unverified) on line 21 by \"Enforced by: tools/check_imports.py, job boundaries\" and delete line 22."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "The 64 KB event limit is justified by a broker plan that was left in March 2025",
+      "evidence": [
+        "AGENTS.md:23",
+        "docs/operations.md:13"
+      ],
+      "why": "The stated reason (the hosting provider's shared plan cuts the connection) no longer describes the broker; nobody knows whether the limit still holds, and the agent designs events around it.",
+      "fix": "Ask the platform team for the dedicated cluster's limit; then re-date the rule with its real reason or remove it."
+    },
+    {
+      "level": 2,
+      "priority": "P2",
+      "title": "Nothing says how a decision or a review remark reaches AGENTS.md, and it already drifted once",
+      "evidence": [
+        "docs/adr/0001-three-services-one-contract.md:22",
+        "AGENTS.md:22",
+        "docs/postmortems/2026-05-renamed-field.md:26"
+      ],
+      "why": "The ADR was updated on 2026-08-04 and the postmortem left an open point, yet the instruction file kept the old import check and a guard that does not exist: decisions are written, but not carried to what the agent reads.",
+      "fix": "One line in AGENTS.md: who updates it and when (every ADR update and postmortem ends with the AGENTS.md line it changes), with the file under CODEOWNERS."
+    },
+    {
+      "level": 1,
+      "priority": "P3",
+      "title": "README lists `python3 tools/replay.py`, which does not exist, while only the platform team replays",
+      "evidence": [
+        "README.md:14",
+        "docs/operations.md:29"
+      ],
+      "why": "A command that fails, and that suggests replaying events is something done from this repository.",
+      "fix": "Remove the line from the README."
+    },
+    {
+      "level": 3,
+      "priority": "P3",
+      "title": "\"What a service answers is declared in contracts/\": the /outbox answer of notifications has no contract and no contract test",
+      "evidence": [
+        "AGENTS.md:16",
+        "README.md:40"
+      ],
+      "why": "The rule reads as general but is enforced for orders and billing only.",
+      "fix": "Add contracts/api/outbox.json with its test, or say in the rule that /outbox is internal."
+    }
+  ]
+}
