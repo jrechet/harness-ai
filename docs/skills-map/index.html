@@ -527,10 +527,10 @@ footer.end { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--ru
       goal: "Audits a repository's whole AI setup: agents, skills, AGENTS.md, scripts, CLI, linters, CI workflows. It checks that each responsibility sits on the right layer, and proposes to remove the instructions that no longer change what the agent does.",
       when: ["audit my AGENTS.md", "review my skills", "does this rule still serve?", "we changed models", "every six months"],
       does: ["Inventories everything before judging anything, and builds the call graph.", "Runs the \"cut the agent\" test: without it, can the team still run the process with the CLI and the workflows?", "Gives one verdict per item among eight: KEEP, INLINE, PUSH_DOWN (move down one layer), PROMOTE (move up one), MERGE, SPLIT, BLOCK or REMOVE.", "Ranks P1 (risk of an incorrect delivery), P2 (fragility), P3 (hygiene), and writes the remediation plan."],
-      produces: "A fixed-format report, in Markdown and JSON (.harness/audit.json), comparable from one audit to the next. Level 3 asks for an audit with no open P1.",
+      produces: "The audit as data (.harness/audit.json) and its fixed-format report written from it by code (.harness/audit.md), comparable from one audit to the next. Level 3 asks for an audit with no open P1.",
       never: "Judges nothing before seeing everything. A style convention with no consequence is never a leak: at worst a useless line.",
       cli: ["harness rules", "harness fresh", "harness status --page <file>"],
-      state: "measured", stateText: "Measured once on each of two projects: 10 of 10, then 2 of 3 on a held-out project" },
+      state: "measured", stateText: "Measured twice on each of two projects: 10 of 10, and 2 of 3 on a held-out project, both times" },
 
     { id: "design", fam: "repo", name: "harness-design", invoke: "/harness-ai:harness-design",
       short: "Put each piece of a skill or a rule in its place",

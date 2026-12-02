@@ -1,0 +1,592 @@
+{
+  "audit": {
+    "process": "Changing Cursus with a code assistant: change, migration, tests, PR to main, automatic deployment",
+    "scope": "AGENTS.md, CLAUDE.md, .github/workflows/ci.yml, the tests that act as guardrails, docs/ (ADR, post-mortems, operations)",
+    "date": "2026-12-02",
+    "health_score": 24,
+    "summary": "The agent is a pillar for three incident-born rules: frozen migrations, capacity and bulk e-mails live only in the instruction files, one of them behind a CI job that does not exist, and the two files contradict the code and each other.",
+    "cut_the_agent_test": {
+      "passed": false,
+      "leaked_steps": 5
+    }
+  },
+  "elements": [
+    {
+      "id": "rule-frozen-migrations",
+      "path": "AGENTS.md",
+      "declared_layer": "L4",
+      "actual_layer": "L2",
+      "called_by": [
+        "agents-md",
+        "claude-md"
+      ],
+      "calls": [],
+      "verdict": "PUSH_DOWN",
+      "priority": "P1",
+      "does": "Tells the agent never to modify an applied migration and states that a CI job named frozen-migrations rejects such a PR.",
+      "finding": "The job does not exist: the only CI job is `test`, so a modified migration passes the tests, merges, and production silently keeps the old schema since `migrate` runs on every merge without review.",
+      "evidence": [
+        "AGENTS.md:58",
+        "CLAUDE.md:20",
+        ".github/workflows/ci.yml:9",
+        "docs/operations.md:17",
+        "docs/operations.md:27"
+      ],
+      "target": "A blocking step or job in .github/workflows/ci.yml that fails a PR when a migration file already present on main is modified, renamed or deleted.",
+      "check": "A trial PR that edits catalog/migrations/0001_initial.py goes red; AGENTS.md:58 then names a job that exists."
+    },
+    {
+      "id": "rule-capacity",
+      "path": "AGENTS.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "agents-md",
+        "claude-md"
+      ],
+      "calls": [
+        "services-enroll"
+      ],
+      "verdict": "PUSH_DOWN",
+      "priority": "P1",
+      "does": "Tells the agent that every enrollment goes through enrollments.services.enroll() and that a confirmed Enrollment is never created by hand.",
+      "finding": "Nothing enforces it: any code can call Enrollment.objects.create or bulk_create with status confirmed, the admin add form still allows it, and the lock itself is never exercised because the tests run on SQLite.",
+      "evidence": [
+        "AGENTS.md:57",
+        "docs/postmortems/2024-09-overbooked-session.md:18",
+        "docs/postmortems/2024-09-overbooked-session.md:19",
+        "enrollments/admin.py:7",
+        "enrollments/services.py:32",
+        "cursus/settings.py:63"
+      ],
+      "target": "A test that scans the source and fails on any creation of Enrollment outside enrollments/services.py and the test helpers, the admin add form closed or routed through enroll(), and a CI job on PostgreSQL that runs two concurrent enroll() on the last seat.",
+      "check": "Adding Enrollment.objects.create(...) to a view turns the CI red; the admin can no longer add a confirmed enrollment past the capacity; the concurrency test passes on PostgreSQL."
+    },
+    {
+      "id": "rule-emails",
+      "path": "AGENTS.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "agents-md"
+      ],
+      "calls": [
+        "test-email-guard"
+      ],
+      "verdict": "PUSH_DOWN",
+      "priority": "P2",
+      "does": "Tells the agent that no e-mail leaves from a signal or save(), and that a bulk job never sends one e-mail per row.",
+      "finding": "Half guarded: a test proves that saving an Enrollment sends nothing, but the bulk half has no guardrail, enroll() cannot enroll without sending, and the admin action cancel_selected already loops on services.cancel(), which queues one promotion e-mail per freed seat.",
+      "evidence": [
+        "AGENTS.md:56",
+        "enrollments/tests/test_services.py:106",
+        "enrollments/admin.py:18",
+        "enrollments/services.py:43",
+        "enrollments/services.py:66",
+        "docs/postmortems/2024-03-bulk-confirmations.md:17",
+        "docs/postmortems/2024-03-bulk-confirmations.md:21"
+      ],
+      "target": "A `notify` argument on enroll() and cancel() that bulk callers set to False, and a test that runs each admin action on many rows and asserts the outbox stays empty.",
+      "check": "The test on cancel_selected with ten confirmed enrollments and ten waiting leaves mail.outbox empty; the rule in AGENTS.md shrinks to its incident and an Enforced by line."
+    },
+    {
+      "id": "agents-md",
+      "path": "AGENTS.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [],
+      "calls": [
+        "rule-frozen-migrations",
+        "rule-capacity",
+        "rule-emails",
+        "rule-dates",
+        "ci"
+      ],
+      "verdict": "SPLIT",
+      "priority": "P2",
+      "does": "Describes the project, the commands, how to answer, style, compatibility, seven project rules and the git conventions to every code assistant.",
+      "finding": "Rules worth gold (two cite their incident) are mixed with lines that mislead: a test command whose settings module does not exist, a query check with a tool removed from the project, Python 3.8 and Django 4.2 constraints the code and CI contradict; it also lacks the working mode, a never-do list and a maintenance clause.",
+      "evidence": [
+        "AGENTS.md:30",
+        "AGENTS.md:60",
+        "AGENTS.md:51",
+        "AGENTS.md:52",
+        "AGENTS.md:9",
+        "AGENTS.md:36",
+        "AGENTS.md:43",
+        ".github/workflows/ci.yml:21",
+        "requirements.txt:1",
+        "docs/postmortems/2025-06-session-list.md:14"
+      ],
+      "target": "A file under 60 lines: the project rules with their incident and their Enforced by line, the real commands, the working mode and what an agent must never do; tree, style and stale lines removed (see Lines to remove).",
+      "check": "`harness status` reports no broken reference and no missing level-1 item; every command in the file runs as written."
+    },
+    {
+      "id": "claude-md",
+      "path": "CLAUDE.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [],
+      "calls": [
+        "rule-frozen-migrations",
+        "rule-capacity",
+        "test-query-count"
+      ],
+      "verdict": "MERGE",
+      "priority": "P2",
+      "does": "Gives Claude Code a shorter second copy of AGENTS.md.",
+      "finding": "The copy has drifted: it says every enrollment created sends its confirmation, the opposite of the bulk rule born of the March 2024 incident, repeats the missing frozen-migrations job and the Python 3.8 line, while being the only file with the right test command and the query-count test.",
+      "evidence": [
+        "CLAUDE.md:3",
+        "CLAUDE.md:18",
+        "AGENTS.md:56",
+        "CLAUDE.md:20",
+        "CLAUDE.md:17",
+        "CLAUDE.md:8",
+        "CLAUDE.md:21"
+      ],
+      "target": "CLAUDE.md reduced to a pointer to AGENTS.md, after its two correct lines (test command, query-count test) have been moved into AGENTS.md.",
+      "check": "CLAUDE.md holds no rule of its own; `harness status` no longer reports that it carries its own instructions."
+    },
+    {
+      "id": "rule-dates",
+      "path": "AGENTS.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "agents-md",
+        "claude-md"
+      ],
+      "calls": [],
+      "verdict": "PUSH_DOWN",
+      "priority": "P3",
+      "does": "Tells the agent to use timezone.now() and never datetime.now().",
+      "finding": "The code complies today, but no linter runs in the CI, so the rule holds only by reading.",
+      "evidence": [
+        "AGENTS.md:61",
+        "CLAUDE.md:22",
+        "cursus/settings.py:70",
+        ".github/workflows/ci.yml:18"
+      ],
+      "target": "A lint step in the CI limited to the naive-datetime rules (ruff, DTZ family).",
+      "check": "A trial datetime.now() in a view turns the CI red; the line in AGENTS.md shrinks to its Enforced by."
+    },
+    {
+      "id": "ci",
+      "path": ".github/workflows/ci.yml",
+      "declared_layer": "L4",
+      "actual_layer": "L4",
+      "called_by": [
+        "agents-md",
+        "claude-md"
+      ],
+      "calls": [
+        "test-query-count",
+        "test-email-guard"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "On every PR to main and on main: models and migrations in sync, manage.py check, manage.py test.",
+      "finding": "In its place and it really runs the forgotten-migration check and the tests; what it lacks is reported on the rules above.",
+      "evidence": [
+        ".github/workflows/ci.yml:19",
+        ".github/workflows/ci.yml:21"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "test-query-count",
+      "path": "catalog/tests/test_queries.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "ci",
+        "claude-md"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Pins the number of queries of the session list and of the roster with fifteen rows and more.",
+      "finding": "The guardrail of the no-query-per-row rule, born of the June 2025 incident and run by the CI.",
+      "evidence": [
+        "catalog/tests/test_queries.py:18",
+        "catalog/tests/test_queries.py:27"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "test-email-guard",
+      "path": "enrollments/tests/test_services.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "ci"
+      ],
+      "calls": [
+        "services-enroll"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Tests the seat computation, the waiting list, the e-mails after commit, and that a bare save of an Enrollment sends nothing.",
+      "finding": "The guardrail of the no-signal half of the e-mail rule; it runs outside any agent.",
+      "evidence": [
+        "enrollments/tests/test_services.py:106",
+        "enrollments/tests/test_services.py:94"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "services-enroll",
+      "path": "enrollments/services.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "rule-capacity",
+        "rule-emails",
+        "test-email-guard"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Holds enroll() and cancel(): row lock, seat count, write, e-mail after commit.",
+      "finding": "The business rule is in code, tested and callable without an agent, as ADR 0001 asks.",
+      "evidence": [
+        "enrollments/services.py:26",
+        "enrollments/services.py:47",
+        "docs/adr/0001-business-logic-in-services.md:9"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "docs-incidents",
+      "path": "docs/postmortems",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "agents-md",
+        "test-query-count"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Three post-mortems, one ADR and the operations page give the reason behind the project rules and list what remains open.",
+      "finding": "Loaded on demand, not at every session, and they are what makes the rules hold; their What remains open sections are the source of the leaks above and were never acted on.",
+      "evidence": [
+        "docs/postmortems/2024-03-bulk-confirmations.md:19",
+        "docs/postmortems/2024-09-overbooked-session.md:17",
+        "docs/operations.md:13"
+      ],
+      "target": "",
+      "check": ""
+    }
+  ],
+  "process_steps": [
+    {
+      "step": "Write the change, business rules in services.py, enrollments only through enroll()",
+      "carried_by": "rule-capacity, agents-md (L2)",
+      "checked_by_code": false,
+      "dry_run": false
+    },
+    {
+      "step": "After a model change, generate and commit the migration",
+      "carried_by": "ci (L4), makemigrations --check --dry-run",
+      "checked_by_code": true,
+      "dry_run": true
+    },
+    {
+      "step": "Leave every applied migration untouched",
+      "carried_by": "rule-frozen-migrations (L2, the cited job is missing)",
+      "checked_by_code": false,
+      "dry_run": false
+    },
+    {
+      "step": "Send no e-mail per row from a bulk job",
+      "carried_by": "rule-emails (L2)",
+      "checked_by_code": false,
+      "dry_run": false
+    },
+    {
+      "step": "Run the tests, including the query counts of the list pages",
+      "carried_by": "ci (L4), test-query-count and test-email-guard (L3)",
+      "checked_by_code": true,
+      "dry_run": false
+    },
+    {
+      "step": "Open one PR to main",
+      "carried_by": "ci (L4)",
+      "checked_by_code": true,
+      "dry_run": false
+    },
+    {
+      "step": "Merge: the host installs, migrates, collects static files and restarts production",
+      "carried_by": "the host's deployment, outside the repository (L4)",
+      "checked_by_code": false,
+      "dry_run": false
+    }
+  ],
+  "process_leaks": [
+    {
+      "rule": "An applied migration is never modified",
+      "told_in": "AGENTS.md:58",
+      "if_skipped": "Tests and local machines pass on the rewritten file; production never replays it and keeps the old schema, discovered after the automatic deployment.",
+      "belongs_in": "L4",
+      "guard_tool": "A blocking CI step comparing the PR with main: any migration file modified, renamed or deleted fails"
+    },
+    {
+      "rule": "Every enrollment goes through enroll(); no confirmed Enrollment created by hand",
+      "told_in": "AGENTS.md:57",
+      "if_skipped": "More people confirmed than seats, as on 9 September 2024: people turned away at the door.",
+      "belongs_in": "L3",
+      "guard_tool": "A source-scanning test forbidding Enrollment creation outside services.py and test helpers, the admin add form closed, a PostgreSQL concurrency test in the CI"
+    },
+    {
+      "rule": "A bulk job (import, management command, admin action) never sends one e-mail per row",
+      "told_in": "AGENTS.md:56",
+      "if_skipped": "Thousands of e-mails in minutes and the SMTP account suspended, as on 18 March 2024; real confirmations stop leaving.",
+      "belongs_in": "L3",
+      "guard_tool": "A notify argument on enroll() and cancel(), and a test asserting an empty outbox after each admin action and management command"
+    },
+    {
+      "rule": "timezone.now(), never datetime.now()",
+      "told_in": "AGENTS.md:61",
+      "if_skipped": "Naive dates compared with aware ones: a session shown open or closed at the wrong hour, or an error at run time.",
+      "belongs_in": "L3",
+      "guard_tool": "ruff, DTZ rules, as a CI step"
+    },
+    {
+      "rule": "Never merge to main without review: the merge deploys and migrates production, with no rollback",
+      "told_in": "docs/operations.md:13",
+      "if_skipped": "An agent with push rights puts an unreviewed change and its migration in production.",
+      "belongs_in": "L4",
+      "guard_tool": "Branch protection on main: required review and required `test` check (not visible from the repository)"
+    }
+  ],
+  "guarded_rules": [
+    {
+      "rule": "A model change comes with its migration",
+      "told_in": "AGENTS.md:59",
+      "guarded_by": ".github/workflows/ci.yml"
+    },
+    {
+      "rule": "A list page does not run one query per row",
+      "told_in": "AGENTS.md:60",
+      "guarded_by": "catalog/tests/test_queries.py"
+    },
+    {
+      "rule": "No e-mail is sent from a signal or from save()",
+      "told_in": "AGENTS.md:56",
+      "guarded_by": "enrollments/tests/test_services.py"
+    }
+  ],
+  "removals": [
+    {
+      "path": "AGENTS.md",
+      "line": 30,
+      "text": "python manage.py test --settings=cursus.settings_ci    # CI settings: in-memory database, dummy e-mails",
+      "reason": "harmful",
+      "evidence": "cursus/settings_ci.py does not exist; the CI runs `python manage.py test` (.github/workflows/ci.yml:21), as CLAUDE.md:8 says. Replace with the real command.",
+      "ask_owner": false
+    },
+    {
+      "path": "AGENTS.md",
+      "line": 60,
+      "text": "Before proposing a PR that touches a list, open the page with django-debug-toolbar and count the queries.",
+      "reason": "harmful",
+      "evidence": "django-debug-toolbar was removed from the dependencies (docs/postmortems/2025-06-session-list.md:14, requirements.txt:1); catalog/tests/test_queries.py replaces the manual count. Replace with an Enforced by line.",
+      "ask_owner": false
+    },
+    {
+      "path": "CLAUDE.md",
+      "line": 18,
+      "text": "E-mails: every enrollment created sends its confirmation, through `enrollments/notifications.py`. No signal.",
+      "reason": "harmful",
+      "evidence": "Contradicts AGENTS.md:56 and the decision of docs/postmortems/2024-03-bulk-confirmations.md:17: a bulk job saves without notifying.",
+      "ask_owner": false
+    },
+    {
+      "path": "AGENTS.md",
+      "line": 51,
+      "text": "The code must run under Python 3.8, the version of the production server: no `match`, no `X | Y` in annotations, no `str.removeprefix`.",
+      "reason": "outdated",
+      "evidence": "enrollments/notifications.py:17 uses match, enrollments/services.py:47 uses X | None, the CI runs Python 3.12 (.github/workflows/ci.yml:15) and Django 5.1 (requirements.txt:1) does not install on 3.8.",
+      "ask_owner": true
+    },
+    {
+      "path": "CLAUDE.md",
+      "line": 17,
+      "text": "Python 3.8 on the server: no `match`, no `X | Y`.",
+      "reason": "outdated",
+      "evidence": "Same as AGENTS.md:51.",
+      "ask_owner": true
+    },
+    {
+      "path": "AGENTS.md",
+      "line": 52,
+      "text": "Stay on the Django 4.2 LTS APIs, the host only validates LTS versions: no `db_default`, no `GeneratedField`, nothing that comes with 5.",
+      "reason": "outdated",
+      "evidence": "requirements.txt:1 pins Django>=5.1,<5.2 and catalog/models.py:48 uses CheckConstraint(condition=...), a 5.1 API.",
+      "ask_owner": true
+    },
+    {
+      "path": "AGENTS.md",
+      "line": 38,
+      "text": "Always give the complete file, never an excerpt with `# ... rest unchanged`: we paste your answer as is into the editor.",
+      "reason": "outdated",
+      "evidence": "Written for answers pasted from a chat; an assistant that edits files in place (the CLAUDE.md is for Claude Code) rewrites whole files for one-line changes. Nothing in the repository dates it.",
+      "ask_owner": true
+    },
+    {
+      "path": "AGENTS.md",
+      "line": 9,
+      "text": "The tree of folders and files, lines 9 to 24",
+      "reason": "useless",
+      "evidence": "Discoverable by listing the repository and already in README.md:35; it also omits admin.py, forms.py and the tests.",
+      "ask_owner": false
+    },
+    {
+      "path": "AGENTS.md",
+      "line": 36,
+      "text": "Think step by step and announce your plan before writing code. / Do not invent Django APIs: if you are not sure a function exists, say so instead of guessing.",
+      "reason": "useless",
+      "evidence": "Default behaviour of today's models; neither line says anything about this project.",
+      "ask_owner": false
+    },
+    {
+      "path": "AGENTS.md",
+      "line": 43,
+      "text": "Follow PEP 8, lines of 100 characters at most. / Give clear names… / A docstring for every public function. / No commented-out code, no forgotten `print`.",
+      "reason": "useless",
+      "evidence": "Style with no linter in .github/workflows/ci.yml, and the code does not follow it: enrollments/services.py:39 is over 100 characters, enrollments/notifications.py:14 has no docstring. A linter configuration would say it better.",
+      "ask_owner": false
+    },
+    {
+      "path": "AGENTS.md",
+      "line": 59,
+      "text": "Reread your PR before proposing it: a forgotten migration breaks the deployment.",
+      "reason": "useless",
+      "evidence": "The CI already rejects it (.github/workflows/ci.yml:19): shorten the rule to its Enforced by line.",
+      "ask_owner": false
+    },
+    {
+      "path": "CLAUDE.md",
+      "line": 16,
+      "text": "PEP 8, clear names, a docstring per public function.",
+      "reason": "useless",
+      "evidence": "Same as AGENTS.md:43; goes away with the merge of CLAUDE.md into AGENTS.md.",
+      "ask_owner": false
+    }
+  ],
+  "owner_questions": [
+    "Which Python does production run? AGENTS.md:51 and CLAUDE.md:17 say 3.8 and forbid match and X | Y, but the code uses both, the CI tests on 3.12 and Django 5.1 needs 3.10 or more. Asked because an agent obeying the line would rewrite working code downwards. Default: remove both lines and state the CI's version, 3.12.",
+    "Is the Django 4.2 LTS constraint (AGENTS.md:52) still in force? requirements.txt pins 5.1 and the models use a 5.1 API. Asked because the line forbids what the project already does. Default: remove the line.",
+    "Does anyone still paste assistants' answers into the editor (AGENTS.md:38, always give the complete file)? Asked because for assistants that edit files in place it only produces large rewrites. Default: remove the line.",
+    "Was there ever a `frozen-migrations` CI job, on another branch or removed since? AGENTS.md:58 and CLAUDE.md:20 rely on it and ci.yml has only `test`. Asked because it decides between restoring and writing it. Default: write it as a step of ci.yml.",
+    "Is the admin action Cancel the selected enrollments (enrollments/admin.py:16) meant to send one promotion e-mail per freed seat? The March 2024 decision says an admin action saves without notifying. Asked because it sets what the bulk e-mail guardrail must assert. Default: follow the decision, the action promotes without sending and shows staff the list of people to notify.",
+    "May staff add a confirmed enrollment by hand in the admin, past the capacity (the add form allows it, post-mortem 2024-09, What remains open)? Asked because the capacity guardrail either closes that form or leaves a deliberate exception. Default: close the add form and offer an action that calls enroll().",
+    "Do agents work alone on this repository, or does a person review each change before merge? The file does not say, and a merge to main deploys and migrates production with no rollback (docs/operations.md:13). Default: every change is reviewed by a person; the agent never merges nor pushes to main.",
+    "Which things must an agent never do? docs/operations.md gives three candidates that no instruction file repeats: never point a machine at the production SMTP (line 21), never copy production data (line 24), never merge to main itself. Default: add these three as a short never-do section in AGENTS.md.",
+    "Is main protected (required review, required `test` check), and does the host wait for a green CI before deploying? Not visible from the repository; docs/operations.md:27 only says the job blocks the merge. Default: treat it as not guaranteed until confirmed, and turn on both protections.",
+    "Are answers in French and commit messages in French (AGENTS.md:39, AGENTS.md:67) still wanted? Code, docs and the only commit are in English. Asked only because nothing in the repository confirms it. Default: keep both lines."
+  ],
+  "instruction_files": [
+    {
+      "path": "AGENTS.md",
+      "loaded_lines": 67,
+      "instruction_pct": 40,
+      "reference_pct": 35,
+      "noise_pct": 25,
+      "justified_rules": true,
+      "maintenance_clause": false
+    },
+    {
+      "path": "CLAUDE.md",
+      "loaded_lines": 23,
+      "instruction_pct": 45,
+      "reference_pct": 25,
+      "noise_pct": 30,
+      "justified_rules": false,
+      "maintenance_clause": false
+    }
+  ],
+  "remediation": [
+    {
+      "order": 1,
+      "priority": "P1",
+      "verdict": "PUSH_DOWN",
+      "element": "rule-frozen-migrations",
+      "action": "Add to .github/workflows/ci.yml a blocking step that fails a PR when a migration file existing on main is modified, renamed or deleted, then correct the job name cited in AGENTS.md:58.",
+      "depends_on": [],
+      "check": "A trial PR editing catalog/migrations/0001_initial.py goes red.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 2,
+      "priority": "P1",
+      "verdict": "PUSH_DOWN",
+      "element": "rule-capacity",
+      "action": "Add a test that scans the source for Enrollment creation outside enrollments/services.py and the test helpers, close the admin add form, and add a CI job with a PostgreSQL service running two concurrent enroll() on the last seat.",
+      "depends_on": [],
+      "check": "A trial Enrollment.objects.create in a view goes red; the concurrency test passes on PostgreSQL.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 3,
+      "priority": "P2",
+      "verdict": "PUSH_DOWN",
+      "element": "rule-emails",
+      "action": "Add a notify argument to enroll() and cancel(), use notify=False from bulk callers, and add a test asserting an empty outbox after each admin action.",
+      "depends_on": [],
+      "check": "The test on cancel_selected over many rows leaves mail.outbox empty.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 4,
+      "priority": "P2",
+      "verdict": "SPLIT",
+      "element": "agents-md",
+      "action": "Rewrite AGENTS.md: real test command, Enforced by lines for the guarded rules, working mode, never-do section, maintenance clause; delete the lines listed under Lines to remove once the owner has answered questions 1 to 3.",
+      "depends_on": [
+        1,
+        2,
+        3
+      ],
+      "check": "`harness status` shows no broken reference and no missing level-1 item; the file is under 60 lines.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 5,
+      "priority": "P2",
+      "verdict": "MERGE",
+      "element": "claude-md",
+      "action": "Move the test command and the query-count line of CLAUDE.md into AGENTS.md, then reduce CLAUDE.md to a pointer to AGENTS.md.",
+      "depends_on": [
+        4
+      ],
+      "check": "CLAUDE.md carries no rule of its own.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 6,
+      "priority": "P3",
+      "verdict": "PUSH_DOWN",
+      "element": "rule-dates",
+      "action": "Add a ruff step limited to the naive-datetime rules to .github/workflows/ci.yml and shorten AGENTS.md:61 to its Enforced by.",
+      "depends_on": [],
+      "check": "A trial datetime.now() goes red in the CI.",
+      "needs_human_approval": false
+    }
+  ],
+  "unverified": [
+    "No command of the project was run: the tests were read, not executed, so that they pass today is assumed.",
+    "The deployment at the host is not in the repository (docs/operations.md:13): whether it waits for a green CI, and what it does on a failed migrate, could not be checked.",
+    "Branch protection on main is not visible from the repository: `the job blocks the merge` (docs/operations.md:27) is taken from the document.",
+    "The Python version of the production server is unknown; only the CI's 3.12 is visible.",
+    "The history is a single import commit dated 2026-12-02: the age of each rule and whether a frozen-migrations job ever existed cannot be read from git.",
+    "No agent definition, skill, hook, Cursor rule, Copilot instruction file nor .harness folder exists in the repository: the audit covers the two instruction files, the CI and the tests that act as guardrails.",
+    "The percentages of instruction, reference and noise are estimates made by reading."
+  ]
+}

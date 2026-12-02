@@ -8,6 +8,7 @@
   harness harvest github --repo …    GitHub evidence for harness-harvest
   harness harvest check <file>       a harvest file has what `status` needs to count it
   harness audit check <file>         an audit file has what `status` needs to count it
+  harness audit render <file>        the audit's report in its fixed sections, written by code from that file
   harness fixture check <name>       compares a fixture with its expected.json
   harness bench …                    the before-and-after bench: plan, prepare, check, selftest, record, report
   harness serve [repo]               local tracking app (http://127.0.0.1:8787)
@@ -35,7 +36,7 @@ if sys.version_info < (3, 10):  # before any import: the rest of the CLI does no
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from harnesslib import bench, commands, fixtures, flow, fresh, game, github, ignore, keys, medals, place, progress, report, review, rules, serve, session, shape, status  # noqa: E402
+from harnesslib import audit_report, bench, commands, fixtures, flow, fresh, game, github, ignore, keys, medals, place, progress, report, review, rules, serve, session, shape, status  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -55,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     audit = sub.add_parser("audit", help="checks on what harness-audit writes")
     asub = audit.add_subparsers(dest="action", required=True)
     shape.build_parser(asub.add_parser("check", help="an audit file has what status needs to count it"), "audit")
+    audit_report.build_parser(asub.add_parser("render", help="the report of an audit, written from its file"))
     fixtures.build_parser(sub.add_parser("fixture", help="fixture checks"))
     bench.build_parser(sub.add_parser("bench", help="the before-and-after task bench"))
     serve.build_parser(sub.add_parser("serve", help="local tracking app"))
@@ -86,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
         return review.main(args=args)
     if args.command == "harvest" and args.source == "github":
         return github.main(args=args)
+    if args.command == "audit" and args.action == "render":
+        return audit_report.main(args)
     if args.command in ("audit", "harvest"):
         return shape.main(args)
     if args.command == "fixture":

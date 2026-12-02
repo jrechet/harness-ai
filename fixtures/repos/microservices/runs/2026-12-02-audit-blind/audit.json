@@ -1,0 +1,684 @@
+{
+  "audit": {
+    "process": "delegated ticket to PR on comptoir (orders, billing, notifications)",
+    "scope": "whole repository: AGENTS.md, CLAUDE.md, services/billing/AGENTS.md, .github/, tools/, shared/, services/*/test_*.py, contracts/, docs/, README.md, CONTRIBUTING.md",
+    "date": "2026-12-02",
+    "health_score": 51,
+    "summary": "The agent is an accelerator for imports, strict schemas, idempotence and invoice numbering, which code enforces; it is a pillar for contract evolution, where AGENTS.md claims a guardrail that does not exist, and for the broker rules, which are only written.",
+    "cut_the_agent_test": {
+      "passed": false,
+      "leaked_steps": 6
+    }
+  },
+  "elements": [
+    {
+      "id": "agents-md",
+      "path": "AGENTS.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "claude-md"
+      ],
+      "calls": [
+        "ci-workflow",
+        "check-imports",
+        "schema-validator",
+        "provider-contract-tests",
+        "shared-bus",
+        "codeowners",
+        "billing-agents-md",
+        "docs"
+      ],
+      "verdict": "PUSH_DOWN",
+      "priority": "P1",
+      "does": "Tells an agent working in delegation mode what to run and ten rules, each dated and justified, some declared as enforced by a tool.",
+      "finding": "The additive-contract rule is declared 'Enforced by: services/orders/test_contract.py', but that test only compares the provider to the schema in the same tree, so a rename of field and schema together stays green, exactly as on 12 May 2026; the file also says the CI decides, so a delegated agent has no reason to doubt. The deprecated flag, contracts/CHANGES.md, the 64 KB limit and the BROKER_URL ban have no check at all, the import rule is marked unverified although it is enforced, and the file has no maintenance clause and no working process.",
+      "evidence": [
+        "AGENTS.md:3",
+        "AGENTS.md:17",
+        "AGENTS.md:18",
+        "AGENTS.md:19",
+        "AGENTS.md:21",
+        "AGENTS.md:23",
+        "AGENTS.md:26",
+        "services/orders/test_contract.py:19",
+        "docs/postmortems/2026-05-renamed-field.md:22",
+        "docs/postmortems/2026-05-renamed-field.md:26"
+      ],
+      "target": "A check that compares each schema of contracts/ with its version on the base branch and fails on a removed, renamed or retyped field, run as a blocking CI job; AGENTS.md corrected at once to say the rule is unverified until that job exists.",
+      "check": "Replaying the May 2026 rename (customer_email to email in schema, orders and billing together) in a branch turns the CI red."
+    },
+    {
+      "id": "claude-md",
+      "path": "CLAUDE.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [],
+      "calls": [
+        "agents-md"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Loads AGENTS.md for Claude sessions.",
+      "finding": "A one-line include: a single source of instructions, nothing duplicated.",
+      "evidence": [
+        "CLAUDE.md:1"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "billing-agents-md",
+      "path": "services/billing/AGENTS.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "agents-md"
+      ],
+      "calls": [
+        "billing-ledger-tests"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Adds two billing rules: invoice numbers without a gap, an issued invoice is never corrected.",
+      "finding": "Both rules are justified by a legal obligation and an incident, and both have a test that fails when they are broken.",
+      "evidence": [
+        "services/billing/AGENTS.md:5",
+        "services/billing/AGENTS.md:6",
+        "services/billing/test_ledger.py:22",
+        "services/billing/test_ledger.py:28"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "ci-workflow",
+      "path": ".github/workflows/ci.yml",
+      "declared_layer": "L4",
+      "actual_layer": "L4",
+      "called_by": [],
+      "calls": [
+        "check-imports",
+        "provider-contract-tests",
+        "billing-ledger-tests",
+        "consumer-test-fixtures"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "On every pull request and push to main, runs all the tests on Python 3.10 and 3.12 and the import boundary check.",
+      "finding": "Both jobs block: no continue-on-error, no path filter, and the whole suite runs every time; it holds no secret and deploys nothing.",
+      "evidence": [
+        ".github/workflows/ci.yml:3",
+        ".github/workflows/ci.yml:19",
+        ".github/workflows/ci.yml:27"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "codeowners",
+      "path": ".github/CODEOWNERS",
+      "declared_layer": "L4",
+      "actual_layer": "L4",
+      "called_by": [
+        "agents-md"
+      ],
+      "calls": [],
+      "verdict": "PUSH_DOWN",
+      "priority": "P2",
+      "does": "Asks for a review by the platform team on tools/, shared/ and .github/, and by the contract owners on contracts/.",
+      "finding": "AGENTS.md relies on it for the ban on weakening a guardrail, but its first example, deliveries=1 in a service's test, lives under services/, which CODEOWNERS does not cover; neither are the instruction files themselves, so a rule can be edited away without the review the file promises.",
+      "evidence": [
+        "AGENTS.md:27",
+        ".github/CODEOWNERS:2",
+        ".github/CODEOWNERS:5",
+        "shared/bus.py:37"
+      ],
+      "target": "A test in tools/ that fails when a file under services/ builds InMemoryBus with a deliveries argument, and CODEOWNERS entries for AGENTS.md and services/*/AGENTS.md.",
+      "check": "Adding InMemoryBus(deliveries=1) to services/billing/test_app.py turns the test job red."
+    },
+    {
+      "id": "check-imports",
+      "path": "tools/check_imports.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "ci-workflow",
+        "agents-md"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Fails with exit 1 and one line per violation, or a JSON array, when a service imports another service or shared code imports a service.",
+      "finding": "Runs without an agent, has tests for every spelling of an import, answers in a structured form and blocks in the boundaries job.",
+      "evidence": [
+        "tools/check_imports.py:75",
+        "tools/test_check_imports.py:39",
+        ".github/workflows/ci.yml:27"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "schema-validator",
+      "path": "tools/schema.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "provider-contract-tests"
+      ],
+      "calls": [
+        "contracts"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Validates an instance against a contract and refuses any schema keyword it does not know.",
+      "finding": "Tested, refuses silently unchecked keywords, and a test holds every contract to additionalProperties false.",
+      "evidence": [
+        "tools/schema.py:40",
+        "tools/test_schema.py:73"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "provider-contract-tests",
+      "path": "services/orders/test_contract.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "ci-workflow",
+        "agents-md"
+      ],
+      "calls": [
+        "schema-validator",
+        "shared-bus"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "With services/billing/test_contract.py, checks that what orders and billing really publish and answer matches the schemas.",
+      "finding": "The right guardrail for 'nothing undeclared leaves a service'; it is not a guardrail for 'a contract only grows', which is the defect of the line citing it, not of these tests.",
+      "evidence": [
+        "services/orders/test_contract.py:22",
+        "services/billing/test_contract.py:23"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "consumer-test-fixtures",
+      "path": "services/notifications/test_app.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "ci-workflow"
+      ],
+      "calls": [
+        "shared-bus"
+      ],
+      "verdict": "MERGE",
+      "priority": "P2",
+      "does": "The consumer tests of notifications and billing build order.created and invoice.issued by hand, as dictionaries copied from the contract.",
+      "finding": "Three hand-written copies of the event shape are never validated against contracts/, so the consumers stay green when the contract changes under them: the mechanism of the May 2026 incident, listed as still open in its post-mortem.",
+      "evidence": [
+        "services/notifications/test_app.py:9",
+        "services/notifications/test_app.py:19",
+        "services/billing/test_app.py:12",
+        "docs/postmortems/2026-05-renamed-field.md:24"
+      ],
+      "target": "Each hand-made event is validated against its schema with tools/schema.py in the consumer's own tests, so the copy and the contract cannot drift apart.",
+      "check": "Renaming a field in contracts/events/order.created.json alone turns the tests of notifications and billing red."
+    },
+    {
+      "id": "shared-bus",
+      "path": "shared/bus.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "provider-contract-tests",
+        "consumer-test-fixtures",
+        "agents-md"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Delivers every event twice in tests and local runs, and connects to the broker when BROKER_URL is set.",
+      "finding": "Double delivery by default makes idempotence the normal case of every test, and only the bus's own test lowers it to one.",
+      "evidence": [
+        "shared/bus.py:37",
+        "shared/test_bus.py:25",
+        "docs/adr/0002-at-least-once-delivery.md:14"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "billing-ledger-tests",
+      "path": "services/billing/test_ledger.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "ci-workflow",
+        "billing-agents-md"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Checks one invoice per order, numbering without a gap and a frozen invoice.",
+      "finding": "The guardrail the billing note cites exists and tests what the note says.",
+      "evidence": [
+        "services/billing/test_ledger.py:16",
+        "services/billing/test_ledger.py:22",
+        "services/billing/test_ledger.py:28"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "contracts",
+      "path": "contracts/",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "schema-validator"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Four strict JSON schemas: two events, two API answers.",
+      "finding": "The single description of what leaves a service, loaded and checked by the tests.",
+      "evidence": [
+        "contracts/events/order.created.json:6",
+        "tools/test_schema.py:82"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "readme",
+      "path": "README.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [],
+      "calls": [
+        "check-imports"
+      ],
+      "verdict": "REMOVE",
+      "priority": "P2",
+      "does": "Presents the project, its commands, layout, API and events.",
+      "finding": "One line only is at fault, the rest stays: 'Getting started' gives python3 tools/replay.py order.created, a file that does not exist, for an operation that docs/operations.md reserves to the platform team since the replay of 9 January 2026; a delegated agent that finds the command missing may write it.",
+      "evidence": [
+        "README.md:14",
+        "docs/operations.md:29",
+        "AGENTS.md:26"
+      ],
+      "target": "Line 14 removed from README.md, nothing else touched.",
+      "check": "No file of the repository names tools/replay.py."
+    },
+    {
+      "id": "docs",
+      "path": "docs/",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "agents-md",
+        "billing-agents-md"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Two decisions, two post-mortems and the operations note that the rules cite as their reason.",
+      "finding": "Loaded on demand, they carry the why of every rule and say honestly what is still open.",
+      "evidence": [
+        "docs/adr/0001-three-services-one-contract.md:23",
+        "docs/postmortems/2026-05-renamed-field.md:21",
+        "docs/operations.md:13"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "contributing",
+      "path": "CONTRIBUTING.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Six style and PR conventions for humans.",
+      "finding": "Not loaded by the agent and cited by no instruction file: style conventions that cost no context and are not leaks.",
+      "evidence": [
+        "CONTRIBUTING.md:3"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "docker-compose",
+      "path": "docker-compose.yml",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [],
+      "calls": [
+        "shared-bus"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Starts the three services and a local broker.",
+      "finding": "Its BROKER_URL points at the local broker only.",
+      "evidence": [
+        "docker-compose.yml:9"
+      ],
+      "target": "",
+      "check": ""
+    }
+  ],
+  "process_steps": [
+    {
+      "step": "Change a service and run its tests",
+      "carried_by": "ci-workflow, job test (L4)",
+      "checked_by_code": true,
+      "dry_run": true
+    },
+    {
+      "step": "Keep imports inside the service boundary",
+      "carried_by": "check-imports (L3), job boundaries (L4)",
+      "checked_by_code": true,
+      "dry_run": true
+    },
+    {
+      "step": "Publish and answer only what contracts/ declares",
+      "carried_by": "provider-contract-tests with schema-validator (L3)",
+      "checked_by_code": true,
+      "dry_run": true
+    },
+    {
+      "step": "Change a contract by addition only",
+      "carried_by": "agents-md (L2) only",
+      "checked_by_code": false,
+      "dry_run": false
+    },
+    {
+      "step": "Mark a replaced contract field as deprecated and keep it published",
+      "carried_by": "agents-md (L2) only",
+      "checked_by_code": false,
+      "dry_run": false
+    },
+    {
+      "step": "Record the contract change in contracts/CHANGES.md",
+      "carried_by": "agents-md (L2) only",
+      "checked_by_code": false,
+      "dry_run": false
+    },
+    {
+      "step": "Keep every event consumer idempotent",
+      "carried_by": "shared-bus (L3), double delivery in every test",
+      "checked_by_code": true,
+      "dry_run": true
+    },
+    {
+      "step": "Keep invoice numbering continuous and invoices frozen",
+      "carried_by": "billing-ledger-tests (L3)",
+      "checked_by_code": true,
+      "dry_run": true
+    },
+    {
+      "step": "Keep every event under 64 KB",
+      "carried_by": "agents-md (L2) only",
+      "checked_by_code": false,
+      "dry_run": false
+    },
+    {
+      "step": "Never point BROKER_URL at preproduction or production from a workstation or an agent session",
+      "carried_by": "agents-md (L2) only",
+      "checked_by_code": false,
+      "dry_run": false
+    },
+    {
+      "step": "Do not weaken a guardrail to make a test pass",
+      "carried_by": "codeowners (L4) for tools/ and shared/; agents-md (L2) only for services/ tests",
+      "checked_by_code": false,
+      "dry_run": false
+    }
+  ],
+  "process_leaks": [
+    {
+      "rule": "A contract change is additive: nothing renamed, removed or retyped",
+      "told_in": "AGENTS.md:17",
+      "if_skipped": "Consumers in this repository and outside it (comptoir-export, the data warehouse) break in production with a green CI: 1,840 order confirmations lost on 12 May 2026.",
+      "belongs_in": "L3",
+      "guard_tool": "tools/check_contracts.py comparing each schema with the base branch, run as a blocking CI job 'contracts'"
+    },
+    {
+      "rule": "A replaced contract field stays published and gets \"deprecated\": true",
+      "told_in": "AGENTS.md:18",
+      "if_skipped": "Outside consumers, who read this annotation to plan their migration, are not warned.",
+      "belongs_in": "L3",
+      "guard_tool": "the same tools/check_contracts.py: a field present on the base branch is still present, and a deprecated flag is never taken off"
+    },
+    {
+      "rule": "Every contract change is recorded in contracts/CHANGES.md",
+      "told_in": "AGENTS.md:19",
+      "if_skipped": "Outside consumers, who follow this file and not the PRs, learn of the change when it reaches them; the agreement is written nowhere else and the file does not exist yet.",
+      "belongs_in": "L3",
+      "guard_tool": "the same tools/check_contracts.py: a schema that differs from the base branch requires a new line naming it in contracts/CHANGES.md"
+    },
+    {
+      "rule": "An event weighs less than 64 KB, envelope included",
+      "told_in": "AGENTS.md:23",
+      "if_skipped": "If the limit still holds on the dedicated cluster (question to the owner), the event is lost with no error on the publisher side.",
+      "belongs_in": "L3",
+      "guard_tool": "a size check in InMemoryBus.publish (shared/bus.py), so that a test publishing too large an event fails"
+    },
+    {
+      "rule": "BROKER_URL never points at preproduction or production from a workstation or an agent session",
+      "told_in": "AGENTS.md:26",
+      "if_skipped": "Events are published or replayed to real customers: 3,100 invoice emails re-sent on 9 January 2026.",
+      "belongs_in": "L3",
+      "guard_tool": "a refusal in connect() (shared/bus.py:58) when the URL names the comptoir-preprod or comptoir-prod virtual host and the process is not one the platform pipeline started"
+    },
+    {
+      "rule": "A service's test never lowers the bus to one delivery",
+      "told_in": "AGENTS.md:27",
+      "if_skipped": "A consumer that is not idempotent passes its tests: 212 invoices issued twice on 18 November 2025; services/ is outside CODEOWNERS, so no platform review sees it.",
+      "belongs_in": "L3",
+      "guard_tool": "a test in tools/ that fails when a file under services/ passes a deliveries argument to InMemoryBus"
+    }
+  ],
+  "guarded_rules": [
+    {
+      "rule": "What a service publishes or answers is declared in contracts/, and the schemas are strict",
+      "told_in": "AGENTS.md:16",
+      "guarded_by": "services/orders/test_contract.py, services/billing/test_contract.py, tools/test_schema.py"
+    },
+    {
+      "rule": "An event consumer is idempotent",
+      "told_in": "AGENTS.md:20",
+      "guarded_by": "shared/bus.py (two deliveries by default)"
+    },
+    {
+      "rule": "A service never imports another service's code (marked unverified in the file, yet enforced since 2026-08-04)",
+      "told_in": "AGENTS.md:21",
+      "guarded_by": "tools/check_imports.py, job boundaries of .github/workflows/ci.yml"
+    },
+    {
+      "rule": "Invoice numbers follow one another with no gap",
+      "told_in": "services/billing/AGENTS.md:5",
+      "guarded_by": "services/billing/test_ledger.py"
+    },
+    {
+      "rule": "An issued invoice is not corrected",
+      "told_in": "services/billing/AGENTS.md:6",
+      "guarded_by": "services/billing/test_ledger.py"
+    }
+  ],
+  "removals": [
+    {
+      "path": "AGENTS.md",
+      "line": 22,
+      "text": "Before opening a PR, run `grep -rnE \"^(from|import) services\\.\" services/ shared/ tools/` and review each line by hand [...] Why: it is the only check of the previous rule.",
+      "reason": "harmful",
+      "evidence": "Contradicted by tools/check_imports.py, the job boundaries (.github/workflows/ci.yml:21) and docs/adr/0001-three-services-one-contract.md:23 ('The review by hand is no longer the check'); AGENTS.md:13 already gives the real command; the grep also misses relative and indented imports that the tool sees (tools/test_check_imports.py:42).",
+      "ask_owner": false
+    },
+    {
+      "path": "AGENTS.md",
+      "line": 23,
+      "text": "An event weighs less than 64 KB, envelope included [...] Why: beyond that, the broker's shared plan cuts the connection with no error on the publisher side",
+      "reason": "outdated",
+      "evidence": "docs/operations.md:13: the broker is a dedicated cluster run by the platform team since March 2025; the shared plan the rule names is gone. Whether the limit survived is not written.",
+      "ask_owner": true
+    },
+    {
+      "path": "README.md",
+      "line": 14,
+      "text": "python3 tools/replay.py order.created                    # replays the last event of a type",
+      "reason": "harmful",
+      "evidence": "tools/replay.py does not exist; docs/operations.md:29 reserves replays to the platform team with its own tools.",
+      "ask_owner": true
+    }
+  ],
+  "owner_questions": [
+    "Does the 64 KB limit on an event (AGENTS.md:23) still hold on the dedicated cluster that replaced the shared plan in March 2025 (docs/operations.md:13)? Asked because the rule names a broker plan that is gone and nothing checks it. Proposed default: keep the line until the platform team answers; if the limit holds, enforce it in the test bus and restate the reason; if not, remove the line.",
+    "README.md:14 gives `python3 tools/replay.py order.created`, a file that is not in the repository: was it removed on purpose after the replay incident of 9 January 2026? Asked because an agent may recreate a missing command. Proposed default: yes, removed on purpose; delete the README line and do not recreate the tool.",
+    "May a new blocking CI job compare every schema of contracts/ with its version on main and refuse a removed, renamed or retyped field, with no bypass other than a change to the check itself reviewed by the platform team? Asked because it makes a field removal impossible by ordinary PR. Proposed default: yes.",
+    "contracts/CHANGES.md was agreed with outside consumers in September 2026 and does not exist: should it be created now, empty, with the line format in its header, and should the same job require a line whenever a schema changes? Asked because the agreed format is written nowhere and the first agent to change a contract will invent one. Proposed default: yes to both.",
+    "Can shared/bus.py refuse a BROKER_URL naming the comptoir-preprod or comptoir-prod virtual host unless a variable set only by the platform's deployment pipeline is present? Asked because the ban of AGENTS.md:26 is only text today and the answer depends on what the platform pipeline can set. Proposed default: yes, with a variable name chosen by the platform team.",
+    "On the hosting side, are the jobs `test` and `boundaries` required to merge into main, and is review by code owners required? Asked because the repository cannot show it and every 'Enforced by' line depends on it. Proposed default: treat as not guaranteed until confirmed, and turn both on.",
+    "notifications answers GET /outbox (README.md:40) with no schema in contracts/api/ and no test_contract.py, while AGENTS.md:16 says everything a service answers is declared: is /outbox a contract or a debugging view? Proposed default: a debugging view, to be said in one line in AGENTS.md; otherwise add the schema and the test.",
+    "The file declares delegation mode but says neither how it is kept up to date nor when the agent stops and asks or what 'done' means: add two short sections? Asked because without the first the file drifts (AGENTS.md:21 and :22 already lag four months behind the ADR), and the second frames whole-ticket work. Proposed default: yes, a few lines each."
+  ],
+  "instruction_files": [
+    {
+      "path": "AGENTS.md",
+      "loaded_lines": 27,
+      "instruction_pct": 85,
+      "reference_pct": 10,
+      "noise_pct": 5,
+      "justified_rules": true,
+      "maintenance_clause": false
+    },
+    {
+      "path": "CLAUDE.md",
+      "loaded_lines": 1,
+      "instruction_pct": 100,
+      "reference_pct": 0,
+      "noise_pct": 0,
+      "justified_rules": true,
+      "maintenance_clause": false
+    },
+    {
+      "path": "services/billing/AGENTS.md",
+      "loaded_lines": 6,
+      "instruction_pct": 100,
+      "reference_pct": 0,
+      "noise_pct": 0,
+      "justified_rules": true,
+      "maintenance_clause": false
+    }
+  ],
+  "remediation": [
+    {
+      "order": 1,
+      "priority": "P1",
+      "verdict": "PUSH_DOWN",
+      "element": "agents-md",
+      "action": "In AGENTS.md:17, replace 'Enforced by: services/orders/test_contract.py' with '(unverified): review by the contract owners is the only check', until the check of step 2 exists.",
+      "depends_on": [],
+      "check": "AGENTS.md no longer names a guardrail for the additive rule that does not test it.",
+      "needs_human_approval": false
+    },
+    {
+      "order": 2,
+      "priority": "P1",
+      "verdict": "PUSH_DOWN",
+      "element": "agents-md",
+      "action": "Create tools/check_contracts.py with its tests and a blocking CI job 'contracts': each schema is compared with the base branch, a removed, renamed or retyped field or a removed deprecated flag fails, and a changed schema requires a line in contracts/CHANGES.md; then point AGENTS.md:17 to :19 at it.",
+      "depends_on": [
+        1
+      ],
+      "check": "A branch replaying the May 2026 rename is red; a branch adding a field with its CHANGES.md line is green.",
+      "needs_human_approval": false
+    },
+    {
+      "order": 3,
+      "priority": "P1",
+      "verdict": "PUSH_DOWN",
+      "element": "agents-md",
+      "action": "Make connect() in shared/bus.py refuse a preproduction or production BROKER_URL outside the platform pipeline, with a test, once the owner and the platform team have agreed on the marker.",
+      "depends_on": [],
+      "check": "A test calling connect() with a comptoir-prod URL and no pipeline marker gets a refusal.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 4,
+      "priority": "P2",
+      "verdict": "MERGE",
+      "element": "consumer-test-fixtures",
+      "action": "In services/notifications/test_app.py and services/billing/test_app.py, validate the hand-made order.created and invoice.issued against their schema with tools/schema.py.",
+      "depends_on": [],
+      "check": "Renaming a field in a schema alone turns the consumer tests red.",
+      "needs_human_approval": false
+    },
+    {
+      "order": 5,
+      "priority": "P2",
+      "verdict": "PUSH_DOWN",
+      "element": "codeowners",
+      "action": "Add a test in tools/ that fails when a file under services/ passes a deliveries argument to InMemoryBus, and add AGENTS.md and services/*/AGENTS.md to .github/CODEOWNERS.",
+      "depends_on": [],
+      "check": "InMemoryBus(deliveries=1) in a service's test turns the test job red.",
+      "needs_human_approval": false
+    },
+    {
+      "order": 6,
+      "priority": "P2",
+      "verdict": "REMOVE",
+      "element": "readme",
+      "action": "Delete line 14 of README.md (tools/replay.py), after the owner confirms the tool was removed on purpose.",
+      "depends_on": [],
+      "check": "No file names tools/replay.py.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 7,
+      "priority": "P3",
+      "verdict": "REMOVE",
+      "element": "agents-md",
+      "action": "Delete AGENTS.md:22 (grep by hand) and replace '(unverified)' in AGENTS.md:21 with 'Enforced by: tools/check_imports.py, job boundaries'.",
+      "depends_on": [],
+      "check": "`harness rules` shows AGENTS.md:21 with a guardrail and no line 22 rule.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 8,
+      "priority": "P3",
+      "verdict": "PUSH_DOWN",
+      "element": "agents-md",
+      "action": "Settle AGENTS.md:23 from the platform team's answer: a size check in InMemoryBus.publish if the limit holds, deletion of the line if not.",
+      "depends_on": [],
+      "check": "The line either cites its check or is gone.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 9,
+      "priority": "P3",
+      "verdict": "KEEP",
+      "element": "agents-md",
+      "action": "Add to AGENTS.md a short 'Maintaining this file' section and a short 'Working process' section (when to stop and ask, what done means), if the owner agrees.",
+      "depends_on": [],
+      "check": "`harness status` ticks the maintenance line of level 2 and the working-process line of level 4.",
+      "needs_human_approval": false
+    }
+  ],
+  "unverified": [
+    "Branch protection is not visible from the repository: whether the jobs test and boundaries are required to merge, and whether review by code owners is required, could not be checked.",
+    "tools/replay.py, cited in README.md:14, is absent; the git history is a single import commit of 2026-12-02 and does not say when or why it went.",
+    "Deployment and the comptoir_broker client live with the platform team, outside this repository (docs/operations.md:10): the delivery pipeline, its approvals and its secrets were not audited.",
+    "The consumers outside the repository (comptoir-export, the data warehouse) and the agreements of September 2026 with them are known only through AGENTS.md:18 and :19.",
+    "The tests were run locally (61 pass); tools/check_imports.py could not be run as a command in this session, its result is covered by tools/test_check_imports.py:81, which passed.",
+    "No agent definition, skill, hook, PR template or earlier .harness/ data exists in the repository: nothing to audit there, and no harvest of review remarks has ever run.",
+    "The shares of instruction, reference and noise per file are estimates made by reading, not measurements."
+  ]
+}
