@@ -37,7 +37,8 @@ ARMS = ("bare", "asis", "harness")
 # field of the `usage.json` files recorded under `fixtures/repos/*/runs/`, read on 2026-11-21. It
 # counts fresh tokens only: cache reads, 190,000 to 2,000,000 more per run, are recorded apart in
 # `cache_read_tokens` and are not in the estimate.
-#   audit: the highest of the 2 `*audit-blind*` runs (141,996 and 142,527), rounded up.
+#   audit: the highest of the 4 `*audit-blind*` runs (107,970 to 142,527), rounded up. The two of 2026-12-02,
+#          played since the report is rendered by code, are the two lowest (107,970 and 130,000).
 #   init:  the highest of the 14 `*init-blind*` runs (47,769 to 104,684, mean 71,800), rounded up.
 #   task:  kept from the first `bench play` runs of 2026-11-11 (70,000 and 75,000); the 26
 #          `*task-blind*` runs range from 29,698 to 122,818, mean 67,200: above the mean, not a ceiling.

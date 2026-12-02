@@ -45,7 +45,8 @@ Next to the levels, `state.json` carries a view by layer L1 to L4: number of ite
 ```
 <repo>/.harness/
 ├── config.json    # what the owner decided: the target level (`harness target`)
-├── audit.json     # "Machine data" block of the last harness-audit
+├── audit.json     # the last harness-audit, as data
+├── audit.md       # its report, written from audit.json by `harness audit render`
 ├── harvest.json   # evidence of the last harness-harvest (output of `harness harvest github`)
 └── state.json     # written by `harness status`; schema harness-state/1
 ```

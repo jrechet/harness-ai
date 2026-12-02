@@ -278,7 +278,7 @@ class PlainWordsTests(RepoCase):
         self.assertTrue(data["next"])
         for step in data["next"]:
             with self.subTest(step=step["id"]):
-                plain = maturity.CHECK_PLAIN[step["id"]][1]
+                plain = maturity.NEVER_AUDITED.get(step["id"], maturity.CHECK_PLAIN[step["id"]])[1]     # no audit ran here
                 self.assertEqual(step["action"], plain[0].upper() + plain[1:] + ".")
         self.assertTrue(any(s["waiting"] for s in data["next"]))
 
@@ -290,7 +290,17 @@ class PlainWordsTests(RepoCase):
         for s in missing:
             with self.subTest(achievement=s["id"]):
                 self.assertNotRegex(s["next"], r"\bL\d\b|\bS\d\b|\bP\d")
-                self.assertIn(maturity.CHECK_PLAIN[s["id"]][1][1:], s["next"])
+                self.assertIn(maturity.NEVER_AUDITED.get(s["id"], maturity.CHECK_PLAIN[s["id"]])[1][1:], s["next"])
+
+    def test_an_audit_that_found_something_is_not_said_to_be_missing(self):
+        self.write("AGENTS.md", AGENTS)
+        self.write(".harness/audit.json", json.dumps({
+            "audit": {"date": "2026-01-02", "cut_the_agent_test": {"passed": False, "leaked_steps": 1}},
+            "elements": [{"id": "x", "path": "AGENTS.md", "verdict": "PUSH_DOWN", "priority": "P1"}],
+            "process_leaks": [{"rule": "r"}]}))
+        steps = {s["id"]: s["next"] for s in medals.evaluate_repo(self.repo)["successes"] if not s["passed"]}
+        self.assertIn(maturity.CHECK_PLAIN["L4.cut_the_agent"][1][1:], steps["L4.cut_the_agent"])
+        self.assertIn(maturity.CHECK_PLAIN["L3.audit"][1][1:], steps["L3.audit"])
 
     def test_no_id_or_code_reaches_the_text(self):
         for name, files in (("no file", {}), ("level 1", {"AGENTS.md": AGENTS})):
