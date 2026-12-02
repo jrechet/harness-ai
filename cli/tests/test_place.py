@@ -586,6 +586,21 @@ class DecisionTests(unittest.TestCase):
         self.assertNotIn("hook_check", added)
         self.assertIsNone(LEVEL_OR_CODE.search(added), LEVEL_OR_CODE.findall(added))
 
+    def test_no_id_of_the_grid_reaches_the_section_whatever_the_piece(self):
+        """Found by the review of pull request 187: the section could print a concept id and the tests stayed green."""
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "examples", "pieces.json"), encoding="utf-8") as fh:
+            shipped = json.load(fh)
+        limit = {"piece": "Never more than five files a change", "answers": {"nature": "limit", "bypass_limit": "agent"}, "current": "skill"}
+        ids = {i for kind in ("questions", "destinations", "concepts") for i in GRID[kind] if "_" in i}
+        self.assertGreater(len(ids), 10)
+        for pieces in (shipped if isinstance(shipped, list) else shipped.get("pieces", []), [self.RULE], [limit]):
+            _, plain = self._review(pieces)
+            _, out = self._review(pieces, "--decisions")
+            added = out[len(plain):]
+            self.assertTrue(added.strip())
+            self.assertEqual(sorted(i for i in ids if i in added), [])
+            self.assertIsNone(LEVEL_OR_CODE.search(added), LEVEL_OR_CODE.findall(added))
+
     def test_without_the_flag_the_json_review_has_no_decisions(self):
         _, plain = self._review([self.RULE], "--format", "json")
         _, flagged = self._review([self.RULE], "--decisions", "--format", "json")

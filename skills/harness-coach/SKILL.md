@@ -15,7 +15,7 @@ Three rules that are not negotiable:
 ## Steps
 
 ### 1. Read the artifact
-Read the whole file the user names (a SKILL.md, an agent, an AGENTS.md, a rule, a hook) and what it calls: the scripts, the workflow, the settings it cites. Say in one sentence what the artifact is for. If the user asked a question and named no artifact, go to "A question, no artifact". If the user names several artifacts (a skill, its subagent, the rules of AGENTS.md), they go in one pieces file: each piece cites its own file in `evidence`, and you say which artifact each finding belongs to.
+Read the whole file the user names (a SKILL.md, an agent, an AGENTS.md, a rule, a hook) and what it calls: the scripts, the workflow, the settings it cites. Note for yourself, in one sentence, what the artifact is for: it frames your reading and is not part of the answer. If the user asked a question and named no artifact, go to "A question, no artifact". If the user names several artifacts (a skill, its subagent, the rules of AGENTS.md), they go in one pieces file: each piece cites its own file in `evidence`, and you say which artifact each finding belongs to.
 
 ### 2. Split and answer
 `python3 "${CLAUDE_PLUGIN_ROOT}/cli/harness.py" place grid` gives the kinds of pieces and the closed questions. Split the artifact into pieces of a single kind: a step followed by a condition, "and check that", "without ever" are signs of a piece to cut out. For each piece, answer the questions from the repository, and note:
