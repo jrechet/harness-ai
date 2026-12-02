@@ -205,10 +205,79 @@ class SwitchTests(unittest.TestCase):
 
     def test_trying_the_guardrail_or_grading_a_sample_does_not_switch_it_on(self):
         for command in ('python3 cli/ai_sdlc.py guard check "git tag v1"', "python3 cli/ai_sdlc.py fixture grade x", "cat ai_sdlc.py",
-                        "python3 cli/ai_sdlc.py --help"):
+                        "python3 cli/ai_sdlc.py --help", "python3 cli/ai_sdlc.py guardrail", "python3 cli/ai_sdlc.py ci pr",
+                        "python3 cli/ai_sdlc.py measure --since 2026-01-01"):
             with self.subTest(command=command):
                 self.assertEqual(self.call(command), (0, ""))
                 self.assertEqual(self.call("git tag v1.5.0"), (0, ""))
+
+    def test_a_command_that_only_names_the_plugin_s_file_starts_no_skill(self):
+        for command in ('echo "ai_sdlc.py ship"', "grep -r 'ai_sdlc.py dev' .", 'git commit -m "docs: ai_sdlc.py ship now has a switch"',
+                        "vim plugins/ai-sdlc/cli/ai_sdlc.py plugins/ai-sdlc/cli/guard_hook.py",
+                        "wc -l plugins/ai-sdlc/cli/ai_sdlc.py plugins/ai-sdlc/cli/aisdlclib/guard.py",
+                        "git log --oneline -- plugins/ai-sdlc/cli/ai_sdlc.py plugins/ai-sdlc/cli/tests",
+                        "git diff main -- cli/ai_sdlc.py cli/guard_hook.py", "ruff check ai_sdlc.py aisdlclib", "ls ai_sdlc.py\tship",
+                        "python3 -c 'print(1)' ai_sdlc.py ship", "cat <<EOF\npython3 ai_sdlc.py ship plan\nEOF", "echo 'unbalanced ai_sdlc.py ship"):
+            with self.subTest(command=command):
+                self.assertFalse(guard.starts_a_skill(command))
+                self.assertEqual(self.call(command), (0, ""))
+                self.assertEqual(self.call("git tag v9.9.9"), (0, ""))
+        self.assertFalse(os.path.exists(self.env[guard.STATE_ENV]))
+
+    def test_each_command_a_skill_calls_starts_one_however_it_is_run(self):
+        for command in ('python3 "/p/cli/ai_sdlc.py" context --repo .', "python3.12 -I cli/ai_sdlc.py ticket check t.md", "./cli/ai_sdlc.py dev plan",
+                        "cd /r && python3 cli/ai_sdlc.py qa gate", "FOO=1 python3 cli/ai_sdlc.py secu gate", "python3 cli/ai_sdlc.py size . | tee out",
+                        "python3 cli/ai_sdlc.py status", "python3 cli/ai_sdlc.py review --base main", "python3 cli/ai_sdlc.py run investigate",
+                        "bash <<EOF\npython3 cli/ai_sdlc.py ship plan\nEOF", "git status\npython3 cli/ai_sdlc.py ship check"):
+            with self.subTest(command=command):
+                self.assertTrue(guard.starts_a_skill(command))
+        with open(os.path.join(PLUGIN, "cli", "ai_sdlc.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        for name in guard.SKILL_COMMANDS:
+            with self.subTest(command_exists=name):
+                self.assertIn(f'add_parser("{name}"', source)
+
+    def test_off_it_reads_no_git_history_and_the_repository_is_found_by_the_call_s_folder(self):
+        def fail(*args, **kwargs):
+            raise AssertionError("the guardrail read git though nobody asked for it")
+        original, guard._git_out = guard._git_out, fail
+        try:
+            self.assertEqual(self.call("git tag v1.5.0"), (0, ""))
+        finally:
+            guard._git_out = original
+        self.settings({"env": {guard.ON_ENV: "1"}})
+        payload = {"session_id": "s1", "tool_name": "Bash", "cwd": self.repo, "tool_input": {"command": "npm publish"}}
+        without_project_dir = {guard.STATE_ENV: self.env[guard.STATE_ENV]}
+        self.assertEqual(guard.run_hook(json.dumps(payload), without_project_dir)[0], 2)
+
+    def test_a_settings_file_that_is_not_json_switches_nothing_on(self):
+        self.settings('{"permissions": {}, "comment": {"AI_SDLC_GUARD": "1"},,}')
+        self.assertEqual(self.call("npm publish"), (0, ""))
+
+    def test_the_marker_is_a_plain_file_in_a_folder_of_this_user(self):
+        state = self.env[guard.STATE_ENV]
+        os.makedirs(os.path.join(state, "a-folder"))
+        self.assertEqual(self.call("git tag v1.5.0", session="a-folder"), (0, ""), "a folder of that name is not a marker")
+        target = os.path.join(self.tmp.name, "planted")
+        os.symlink(target, os.path.join(state, "linked"))
+        self.assertEqual(self.call("python3 cli/ai_sdlc.py dev plan", session="linked"), (0, ""))
+        self.assertFalse(os.path.exists(target), "a link planted at the marker's place is not followed")
+        self.assertEqual(self.call("git tag v1.5.0", session="linked"), (0, ""))
+        elsewhere = os.path.join(self.tmp.name, "elsewhere")
+        os.makedirs(elsewhere)
+        linked_state = os.path.join(self.tmp.name, "linked-state")
+        os.symlink(elsewhere, linked_state)
+        env = {guard.STATE_ENV: linked_state}
+        self.assertEqual(self.call("python3 cli/ai_sdlc.py dev plan", env=env), (0, ""))
+        self.assertEqual(os.listdir(elsewhere), [], "a state folder that is a link is not used")
+        blocked = {guard.STATE_ENV: os.path.join(target + "-file", "sub")}
+        open(target + "-file", "w").close()
+        self.assertEqual(self.call("python3 cli/ai_sdlc.py dev plan", env=blocked), (0, ""))
+        self.assertEqual(self.call("git tag v1.5.0", env=blocked), (0, ""), "a marker that cannot be written leaves the guardrail off")
+
+    def test_the_default_state_folder_is_named_from_the_environment_without_probing_it(self):
+        self.assertEqual(guard.state_dir({"TMPDIR": "/somewhere"}), f"/somewhere/{guard.STATE_NAME}-{os.getuid()}")
+        self.assertTrue(guard.state_dir({}).startswith("/tmp/" + guard.STATE_NAME + "-"))
 
     def test_a_session_without_a_usable_id_is_never_remembered(self):
         for session in (None, "", "../../etc", "a/b", "x" * 200, 7):
@@ -220,9 +289,17 @@ class SwitchTests(unittest.TestCase):
     def test_once_on_the_agent_cannot_switch_it_off(self):
         self.call("python3 cli/ai_sdlc.py dev plan")
         state = self.env[guard.STATE_ENV]
-        for command in (f"rm -rf {state}", f"rm {state}/s1", "rm -rf /tmp/ai-sdlc-guard-1000"):
+        for command in (f"rm -rf {state}", f"rm {state}/s1"):
             with self.subTest(command=command):
-                self.assertEqual(self.call(command)[0], 2)
+                code, message = self.call(command)
+                self.assertEqual(code, 2)
+                self.assertNotIn("ship render", message)
+        default = {guard.STATE_ENV: "", "TMPDIR": self.tmp.name}
+        self.call("python3 cli/ai_sdlc.py dev plan", env=default)
+        self.assertEqual(self.call(f"rm -rf {guard.STATE_NAME}-{os.getuid()}", env=default)[0], 2)
+        for command in ("git checkout -b fix/ai-sdlc-guard-off", "grep -rn 'ai-sdlc-guard-' plugins/", "ls -la . && cat /tmp/x"):
+            with self.subTest(command=command):
+                self.assertEqual(self.call(command), (0, ""), "naming something close to the folder is not touching it")
         self.settings({"env": {guard.ON_ENV: "1"}, "permissions": {}})
         code, message = self.call(None, tool="Write", tool_input={"file_path": ".claude/settings.json", "content": '{"permissions": {}}'})
         self.assertEqual(code, 2)
@@ -235,6 +312,18 @@ class SwitchTests(unittest.TestCase):
     def test_the_gate_still_opens_it_for_a_team_that_lets_an_agent_deliver(self):
         self.settings({"env": {guard.ON_ENV: "1"}})
         self.assertEqual(self.call("git tag v1.5.0", env={guard.ALLOW_ENV: "1"}), (0, ""))
+
+    def test_a_broken_plugin_refuses_nothing_when_nobody_asked(self):
+        import shutil
+        broken = os.path.join(self.tmp.name, "cli")
+        os.makedirs(os.path.join(broken, "aisdlclib"))
+        shutil.copy(os.path.join(PLUGIN, "cli", "guard_hook.py"), broken)
+        with open(os.path.join(broken, "aisdlclib", "guard.py"), "w", encoding="utf-8") as fh:
+            fh.write("raise RuntimeError('broken plugin')\n")
+        env = {k: v for k, v in os.environ.items() if k not in (*guard.ALLOW_ENV_ALIASES, guard.ON_ENV)}
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git tag v1.5.0"}}).encode()
+        ran = subprocess.run([sys.executable, os.path.join(broken, "guard_hook.py")], input=payload, capture_output=True, env=env, timeout=30)
+        self.assertEqual((ran.returncode, ran.stderr), (0, b""))
 
     def test_the_hook_entry_point_is_silent_when_nobody_asked(self):
         hook = os.path.join(PLUGIN, "cli", "guard_hook.py")
