@@ -593,7 +593,9 @@ class DecisionTests(unittest.TestCase):
         limit = {"piece": "Never more than five files a change", "answers": {"nature": "limit", "bypass_limit": "agent"}, "current": "skill"}
         ids = {i for kind in ("questions", "destinations", "concepts") for i in GRID[kind] if "_" in i}
         self.assertGreater(len(ids), 10)
-        for pieces in (shipped if isinstance(shipped, list) else shipped.get("pieces", []), [self.RULE], [limit]):
+        # the shipped example is a plan: a review also needs where each piece is held today
+        shipped = [{"current": "skill", **piece} for piece in (shipped if isinstance(shipped, list) else shipped.get("pieces", []))]
+        for pieces in (shipped, [self.RULE], [limit]):
             _, plain = self._review(pieces)
             _, out = self._review(pieces, "--decisions")
             added = out[len(plain):]
