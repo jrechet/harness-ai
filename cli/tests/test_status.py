@@ -715,6 +715,21 @@ class MapTests(TempRepo):
         self.assertEqual(checks["L4.cut_the_agent"]["next_action"], maturity.NEVER_AUDITED_ACTION)
         self.assertNotIn("exist only in prompts", json.dumps(s))
 
+    def test_an_audit_file_that_fails_its_check_is_not_said_to_have_never_run(self):
+        write(self.repo, "AGENTS.md", AGENTS_LEVEL2)
+        write(self.repo, ".harness/audit.json", json.dumps({"audit": {"date": "2026-12-01"}, "elements": []}))
+        s = self.state()
+        said = self.plain_words(s)
+        self.assertEqual(said["L3.audit"], maturity.REFUSED_AUDIT)
+        self.assertEqual(said["L4.cut_the_agent"], maturity.REFUSED_AUDIT)
+
+    def test_a_check_set_aside_on_a_repository_nobody_audited_is_named_in_the_same_words(self):
+        write(self.repo, "AGENTS.md", AGENTS_LEVEL2)
+        write(self.repo, ".harness/config.json", json.dumps({"ignored_checks": {"L4.cut_the_agent": {"reason": "not for us", "date": "2026-12-02"}}}))
+        m = maturity.render_map(self.state())
+        self.assertIn(f"- {maturity.NEVER_AUDITED['L4.cut_the_agent'][0]} (not for us)", m)
+        self.assertNotIn("exist only in prompts", m)
+
     def test_an_audit_that_found_a_step_only_in_a_prompt_is_said_as_before(self):
         write(self.repo, "AGENTS.md", AGENTS_LEVEL2)
         write(self.repo, ".harness/audit.json", json.dumps(self.AUDIT_WITH_A_LEAK))

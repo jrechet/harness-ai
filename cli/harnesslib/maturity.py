@@ -57,6 +57,10 @@ NEVER_AUDITED = {
     "L4.cut_the_agent": ("nobody has checked yet whether the process still runs when the agent is cut",
                          "run a full audit: its \"cut the agent\" test walks the process and notes each step that lives only in a prompt"),
 }
+# A third situation: an audit file is there and fails its check. It counts for nothing, and the step is to
+# repair it, not to audit again from nothing.
+REFUSED_AUDIT = ("the last audit's file cannot be counted: it fails its check",
+                 "repair the audit file until its check accepts it, or run the audit again")
 NEVER_AUDITED_ACTION = "Run harness-audit: its \"cut the agent\" test says whether a step lives only in a prompt."
 
 
@@ -435,7 +439,20 @@ def _plain(state: dict, check: Check) -> tuple[str, str]:
     """What is missing and the step that fixes it, in the map's words, for a failing check."""
     if _never_harvested(state, check):
         return NEVER_HARVESTED
-    return NEVER_AUDITED[check["id"]] if _never_audited(state, check) else CHECK_PLAIN[check["id"]]
+    if _never_audited(state, check):
+        return REFUSED_AUDIT if _audit_refused(state) else NEVER_AUDITED[check["id"]]
+    return CHECK_PLAIN[check["id"]]
+
+
+def _audit_refused(state: dict) -> bool:
+    """An audit file exists and was left aside because it fails its shape check."""
+    return any(str(line).startswith("audit.json") for line in unreadable(state))
+
+
+def plain_of(state: dict, check_id: str) -> str:
+    """What a check lacks, in the map's words, from its id: for the lines that name a check set aside."""
+    check = next((c for l in state.get("levels") or [] for c in l["checks"] if c["id"] == check_id), None)
+    return _plain(state, {**check, "passed": False})[0] if check else CHECK_PLAIN[check_id][0]
 
 
 def _first_doable(state: dict) -> tuple[int, Check] | None:
@@ -520,7 +537,7 @@ def render_map(state: dict) -> str:
         if state["level"].get("set_aside"):
             out.append(f"Without what was set aside, the measure alone gives level {state['level']['measured']}.")
         out.append("Set aside by you (not counted, not proposed again):")
-        out.extend(f"- {CHECK_PLAIN[i['id']][0]} ({i['reason']})" for i in state["ignored"])
+        out.extend(f"- {plain_of(state, i['id'])} ({i['reason']})" for i in state["ignored"])
     if state.get("dangling"):
         out.append(f"Broken references: the instruction file cites {len(state['dangling'])} thing(s) "
                    "that cannot be found.")

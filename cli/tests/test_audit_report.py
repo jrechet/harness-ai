@@ -103,6 +103,59 @@ class RenderTests(unittest.TestCase):
         forged = audit(unverified=["x\n## 7. Forged section"])
         self.assertNotIn("\n## 7. Forged section", audit_report.render(forged))
 
+    def test_what_the_check_accepts_renders_even_with_a_list_where_a_name_was_expected(self):
+        data = audit(remediation=[{"order": 1, "element": ["notes", "deploy"], "action": "both", "priority": ["P1"], "verdict": ["BLOCK"]},
+                                  {"order": True, "element": {"id": "x"}, "action": "odd"}])
+        data["elements"][0]["id"] = ["a", "b"]
+        data["elements"][1]["priority"] = "P3"
+        data["elements"][2]["verdict"] = "BLOCK"
+        data["removals"][0]["reason"] = ["outdated", "useless"]
+        self.assertEqual(shape.check_audit(data), [])
+        text = audit_report.render(data)
+        self.assertIn("notes, deploy (not in the map)", text)
+        self.assertIn("## 6.", text)
+
+    def test_a_long_value_is_written_whole_and_a_cut_is_said(self):
+        question = "Is the old constraint still in force? " + "It matters because the code moved on. " * 8 + "Default: remove the line."
+        text = audit_report.render(audit(owner_questions=[question]))
+        self.assertIn("Default: remove the line.", text)
+        self.assertNotIn("value(s) were longer", text)
+        huge = audit(owner_questions=["x" * 5000])
+        cut = audit_report.render(huge)
+        self.assertIn("1 value(s) were longer than this report writes", cut)
+        self.assertNotIn("value(s) were longer", audit_report.render(audit()), "the count starts again at each report")
+
+    def test_no_value_opens_a_heading_a_code_block_or_a_comment(self):
+        data = audit()
+        data["elements"][0]["finding"] = "# Forged heading"
+        data["elements"][2]["finding"] = "```\nswallowed"
+        data["guarded_rules"][0]["guarded_by"] = "tools/`lint`.py"
+        data["unverified"] = ["<!-- hidden", "~~~ fenced"]
+        text = audit_report.render(data)
+        self.assertNotRegex(text, r"(?m)^# Forged heading")
+        self.assertIn("- # Forged heading", text)
+        self.assertNotIn("`" * 3, text)
+        self.assertNotIn("~~~", text)
+        self.assertNotIn("<!--", text)
+        self.assertIn("enforced by `tools/lint.py`", text)
+
+    def test_what_the_earlier_report_said_in_sentences_has_its_key(self):
+        data = audit(removal_summary="40 lines before, 28 after; the three incident rules must stay.")
+        data["instruction_files"][0].update(loaded_when="every session", justification="two rules cite their incident, none says why")
+        text = audit_report.render(data)
+        self.assertIn("| AGENTS.md | 40 | every session |", text)
+        self.assertIn("- `AGENTS.md`: two rules cite their incident, none says why", text)
+        self.assertIn("40 lines before, 28 after; the three incident rules must stay.", text)
+
+    def test_a_score_missing_or_written_as_text_is_said_too(self):
+        for stated in (None, "60", True):
+            data = audit()
+            data["audit"]["health_score"] = stated
+            with self.subTest(stated=stated):
+                self.assertTrue(audit_report.wrong_score(data))
+                self.assertIn("Correct `audit.health_score`", audit_report.render(data))
+        self.assertFalse(audit_report.wrong_score(audit()))
+
     def test_odd_types_do_not_crash(self):
         for data in ({"audit": "x", "elements": "y", "removals": 3, "remediation": [1, None], "owner_questions": "q", "unverified": {}},
                      {"audit": {"cut_the_agent_test": 3, "health_score": True}, "elements": [3, {"priority": 4, "verdict": None}]},
@@ -149,6 +202,13 @@ class CommandTests(unittest.TestCase):
         code, out, _ = self.run_cli(data, "--out", os.path.join(self.tmp.name, "audit.md"))
         self.assertEqual(code, 0)
         self.assertIn("health score: 60 (the file says 95: correct `audit.health_score`)", out)
+
+    def test_the_report_never_overwrites_the_audit_file(self):
+        code, _, err = self.run_cli(audit(), "--out", self.path)
+        self.assertEqual(code, 2)
+        self.assertIn("would overwrite the data", err)
+        with open(self.path, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["audit"]["process"], "release")
 
     def test_a_file_the_check_refuses_gives_no_report(self):
         target = os.path.join(self.tmp.name, "audit.md")

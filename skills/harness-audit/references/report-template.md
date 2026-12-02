@@ -2,7 +2,7 @@
 
 The audit is written once, as this JSON, to `.harness/audit.json`. `harness audit render` makes the report from it, in sections that do not move from one audit to the next: summary, map of the harness and nominal process, leaks and guarded rules, context cost, lines to remove and questions to the owner, findings by item (P1 first, KEEP last), remediation plan, what could not be checked. You do not write that report.
 
-Keep the keys exactly. A list with nothing in it is `[]`; a KEEP has `"priority": null`, written, not left out.
+Write each value whole, in one sentence or two: the report cuts nothing short of 600 characters in a table and 4,000 elsewhere, and says when it did. Keep the keys exactly. A list with nothing in it is `[]`; a KEEP has `"priority": null`, written, not left out.
 
 ```json
 {
@@ -43,9 +43,10 @@ Keep the keys exactly. A list with nothing in it is `[]`; a KEEP has `"priority"
   "removals": [
     { "path": "<file>", "line": 0, "text": "<the quoted line, shortened if long>", "reason": "useless|harmful|outdated", "evidence": "<where it is discoverable, what contradicts it, what dates it>", "ask_owner": false }
   ],
-  "owner_questions": ["<question, with the proposed default>"],
+  "removal_summary": "<one sentence: how many lines before, how many after, which must absolutely be kept>",
+  "owner_questions": ["<question, with why it is asked and the proposed default>"],
   "instruction_files": [
-    { "path": "<path>", "loaded_lines": 0, "instruction_pct": 0, "reference_pct": 0, "noise_pct": 0, "justified_rules": true, "maintenance_clause": true }
+    { "path": "<path>", "loaded_lines": 0, "loaded_when": "<every session | when a file under … is touched>", "instruction_pct": 0, "reference_pct": 0, "noise_pct": 0, "justified_rules": true, "maintenance_clause": true, "justification": "<one sentence: do the rules say why, do they cite their incident?>" }
   ],
   "remediation": [
     {
