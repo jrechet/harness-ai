@@ -180,6 +180,7 @@ Three states, always the same words, those of [docs/capabilities.md](docs/capabi
 |---|---|---|
 | Write a first short `AGENTS.md`, or clean the one you have | `harness-init` | measured on four sample projects |
 | Move up one level, and stop | `harness-step` | measured on one project |
+| Get a quick review that writes nothing: what is there, what is wrong level by level, P1 to P3, then have only what you name fixed | `harness-review` | measured three times on each of two projects, one held out: on the held-out project 3 of 3 traps and lines to remove found each time; on the tuning project 9, 10 then 8 of 10, so one draw of three compliant, the last one, on the text that ships, missing two housekeeping lines to remove; 53,000 to 96,000 fresh tokens a run where an audit takes 142,000; graded on the evidence each finding cites, not on the level and priority it is filed under; the fix on request ("fix the P1 of level 2") never played |
 | Audit your harness and remove what no longer serves | `harness-audit` | measured once on each of two projects: one compliant, 10 of 10; the other, held out, not compliant, 2 of 3 |
 | Create a skill, an agent or a rule, or put an existing one right, each piece in its place | `harness-design` | measured: 12 traps of 12 on a held-out case, on the text before 2026-11-25 |
 | Have one skill reviewed and explained: what is good, what is weak and which concept is behind it, with no level and nothing written | `harness-coach` | tooled, played twice on a sample skill, not measured |
@@ -341,7 +342,7 @@ Both suites pass on a fresh clone, from Python 3.10 to 3.14. The repository's ru
 | Folder | Content |
 |---|---|
 | `cli/` | The `harness.py` CLI and its tests |
-| `skills/` | The twelve skills of the `harness-ai` plugin: six for one repository's harness, three (`flow-why`, `flow-map`, `flow-place`) for a team's ticket workflow, `harness-guide`, which says which one to use, `harness-coach`, which reviews one skill and explains what is weak, and `harness-game`, the video-game profile |
+| `skills/` | The thirteen skills of the `harness-ai` plugin: six for one repository's harness, `harness-review`, the quick review that is not a path, three (`flow-why`, `flow-map`, `flow-place`) for a team's ticket workflow, `harness-guide`, which says which one to use, `harness-coach`, which reviews one skill and explains what is weak, and `harness-game`, the video-game profile |
 | `plugins/ai-sdlc/` | The second plugin: skills `ticket`, `dev`, `qa`, `secu`, `review`, `ship` and `run`, and its CLI |
 | `fixtures/` | Sample projects, trapped cases, answer keys, recorded runs |
 | `app/` | The progress page served by `harness serve` |

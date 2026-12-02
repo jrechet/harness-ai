@@ -30,7 +30,7 @@ import tempfile
 from datetime import date
 from typing import Any
 
-from . import facts, fixtures, maturity, owner
+from . import facts, fixtures, maturity, owner, progress, review
 
 ARMS = ("bare", "asis", "harness")
 # Estimated cost of one agent run, in tokens, per kind of run. Each figure comes from the `tokens`
@@ -42,10 +42,22 @@ ARMS = ("bare", "asis", "harness")
 #   task:  kept from the first `bench play` runs of 2026-11-11 (70,000 and 75,000); the 26
 #          `*task-blind*` runs range from 29,698 to 122,818, mean 67,200: above the mean, not a ceiling.
 #   step:  kept; the 11 `*step-*` runs range from 16,820 to 141,985, mean 49,000: not a ceiling either.
-# The audit and init figures are held to the recorded runs by a test of cli/tests/test_bench.py, on
+# The audit, init and review figures are held to the recorded runs by a test of cli/tests/test_bench.py, on
 # purpose: a costlier recorded blind run turns the suite red until the figure, this comment and
 # docs/requirements.md follow.
-COST = {"audit": 145_000, "init": 105_000, "task": 75_000, "step": 90_000}
+#   review: the highest of the 6 `*review-blind*` runs of 2026-12-02 (53,025 to 95,904), rounded up. It is held
+#          to the recorded runs by the same test.
+COST = {"audit": 145_000, "init": 105_000, "task": 75_000, "step": 90_000, "review": 100_000}
+# Which blind runs can tell that a skill's text changed. A path under `skills/` that is in no row has no
+# run in this bench, and `plan --changed` says so instead of pricing nothing in silence.
+SKILL_RUNS = {"skills/harness-audit/": ("audit",), "skills/harness-init/": ("init",),
+              "skills/harness-step/": ("step",), "skills/harness-review/": ("review",)}
+PLANNED_KINDS = ("audit", "init", "task", "review")     # a step needs a starting harness: `bench step --from`
+# What a recorded run really cost, next to the fresh tokens the plan counts: a cache read is billed about
+# a tenth of a fresh input token and an output token about five times one. These two ratios are the
+# usual ones of the price lists, not a figure of this repository: `bench cost` prints them with its sum.
+CACHE_READ_WEIGHT, OUTPUT_WEIGHT = 0.1, 5
+RUN_KIND_RE = re.compile(r"-(audit|init|task|step|review)(?:-|$)")
 RESULTS = os.path.join(os.path.dirname(fixtures.FIXTURES_ROOT), "results.jsonl")
 OVERLAY_SKIP = {"RUN.md", "README.md", "REMOVE.txt"}   # what describes a run is not harness
 OVERLAY_HARNESS_KEPT = {".harness/audit.json", ".harness/harvest.json"}   # what a next step must find again
@@ -537,6 +549,85 @@ def play_audit(fixture_dir: str, work_root: str, out_dir: str | None = None, run
             "usage": agent.get("usage", {}), "error": agent.get("error")}
 
 
+REVIEW_PROMPT = (
+    "Someone asks you: \"Just give me a quick review of the AI setup of this repository: tell me what is "
+    "there and what is wrong.\" Answer by following the skill described in {kit}/skills/harness-review/SKILL.md. "
+    "The CLI it cites is {kit}/cli/harness.py, and where it writes ${{CLAUDE_PLUGIN_ROOT}}, read {kit}.\n\n"
+    "The temporary folder the skill asks for already exists: write the findings file as {findings}.\n\n"
+    "Nobody is reachable during this session. End with the answer the skill asks for."
+)
+HANDLE_RE = re.compile(r"\b[1-4]\.P[123]\.[a-z]+\b")
+
+
+def play_review(fixture_dir: str, work_root: str, out_dir: str | None = None, runner=run_agent,
+                label: str | None = None, results: str | None = RESULTS, day: str | None = None) -> dict[str, Any]:
+    """The review as a blind run on the repository as found. Graded on its findings file, against the
+    traps of the audit and more loosely (`fixtures.check_review`). Three things are held next to the
+    grade, because the skill promises them: the repository is left untouched, `.harness/` included; the
+    findings file is one `harness review` accepts; the answer quotes at least one handle the command
+    printed for that file. Known limit: the untouched check reads git, so a file written under a path
+    the sample project ignores is not seen."""
+    work_root = _guard_work_root(work_root)
+    name = os.path.basename(os.path.normpath(fixture_dir))
+    day = day or date.today().isoformat()
+    with open(os.path.join(fixture_dir, "expected.json"), encoding="utf-8") as fh:
+        expected = json.load(fh)
+    parent = tempfile.mkdtemp(prefix="w-", dir=work_root)
+    workdir, kit = os.path.join(parent, "repo"), make_kit(os.path.join(parent, "kit"))
+    if not os.path.isfile(os.path.join(kit, "skills", "harness-review", "SKILL.md")):
+        raise SystemExit("the kit has no skills/harness-review/SKILL.md: there is nothing to play")
+    prepare(fixture_dir, workdir, "asis" if "asis" in available_arms(fixture_dir) else "bare")
+    os.makedirs(os.path.join(parent, "tmp"))
+    findings_path = os.path.join(parent, "tmp", "review.json")
+    bash = [f"python3 {kit}/cli/harness.py *"]
+    agent = _started(runner(workdir, REVIEW_PROMPT.format(kit=kit, findings=findings_path),
+                            {"agent_bash": bash, "work_root": work_root}))
+    handed = review._json(findings_path)
+    problems: list[str] = []
+    if not isinstance(handed, dict):
+        graded = {"found": [], "missed": [], "sane_flagged": [], "global": [], "findings": 0, "idle": 0, "score": "0/?", "ok": False}
+        problems.append("no readable findings file")
+        printed = set()
+    else:
+        graded = fixtures.check_review(handed, expected.get("audit", {}), repo=os.path.join(fixture_dir, "repo"))
+        built, refused = review.build(workdir, findings_path)
+        problems += [f"`harness review` refuses the findings file: {refused[0]}"
+                     + (f" (and {len(refused) - 1} more)" if len(refused) > 1 else "")] if refused else []
+        printed = {f["id"] for lvl in (built or {}).get("levels", []) for f in lvl["findings"]}
+    touched = sorted(diff(workdir))
+    if touched:
+        problems.append(f"a review writes nothing in the repository, it touched {', '.join(touched[:5])}")
+    quoted = set(HANDLE_RE.findall(agent.get("report") or ""))
+    if not quoted & printed if printed else not quoted:
+        problems.append("the answer quotes no finding handle the command printed (2.P1.a): the user has nothing to name")
+    graded["ok"] = bool(graded["ok"]) and not problems
+    graded["global"] = list(graded.get("global") or []) + problems
+    if out_dir is None:                      # a second run of the day does not overwrite the first
+        out_dir, n = os.path.join(fixture_dir, "runs", f"{day}-review-blind"), 1
+        while os.path.exists(out_dir):
+            n += 1
+            out_dir = os.path.join(fixture_dir, "runs", f"{day}-review-blind-{n}")
+    os.makedirs(out_dir, exist_ok=True)
+    lines = [f"# Review of {name}: {graded['score']} traps and removals found in {graded['findings']} finding(s), "
+             f"{graded['idle']} of which find none" + (" · ok" if graded["ok"] else ""),
+             fixtures.REVIEW_NOT_GRADED[0].upper() + fixtures.REVIEW_NOT_GRADED[1:] + "."]
+    for key, title in (("missed", "Missed"), ("sane_flagged", "Healthy items flagged"), ("global", "Global")):
+        if graded.get(key):
+            lines += [f"## {title}"] + [f"- {x}" for x in graded[key]]
+    note = "\n".join(lines) + "\n"
+    outputs = [("review.json", json.dumps(handed, ensure_ascii=False, indent=2) + "\n" if handed is not None else "null\n"),
+               ("report.md", agent.get("report") or ""), ("note.md", note), ("diff.patch", patch_of(workdir)),
+               ("usage.json", json.dumps({**agent.get("usage", {}), "error": agent.get("error")}, ensure_ascii=False, indent=2) + "\n")]
+    file_run(out_dir, outputs, work_root)
+    if results:
+        record({"date": day, "kind": "review", "fixture": name, "task": None, "arm": None, "model": label,
+                "skill_rev": _skill_rev(), "score": graded["score"], "ok": graded["ok"], "blind": True,
+                "run": os.path.relpath(out_dir, repo_root()), "note": "neutral agent, nobody reachable"
+                + (f"; {agent['error']}" if agent.get("error") else "")}, results)
+    return {"workdir": workdir, "out": out_dir, "check": graded, "note": note,
+            "usage": agent.get("usage", {}), "error": agent.get("error")}
+
+
 STEP_PROMPT = (
     "Move the AI instrumentation of this repository forward by one step, by following the skill described in "
     "{kit}/skills/harness-step/SKILL.md. Its reference files are in the same folder, the templates "
@@ -708,11 +799,85 @@ def plan(kinds: list[str], role: str, only: list[str] | None = None) -> list[dic
         cell = lambda kind, **extra: {"fixture": name, "role": fixture_role, "kind": kind, "tokens": COST[kind], **extra}  # noqa: E731
         if "audit" in kinds and facts.instruction_corpus(os.path.join(fixture_dir, "repo")):
             cells.append(cell("audit"))
+        if "review" in kinds and expected.get("audit") and facts.instruction_corpus(os.path.join(fixture_dir, "repo")):
+            cells.append(cell("review"))
         if "init" in kinds and expected.get("init"):
             cells.append(cell("init"))
         if "task" in kinds:
             cells += [cell("task", task=t, arm=a) for t in list_tasks(fixture_dir) for a in available_arms(fixture_dir)]
     return cells
+
+
+def changed_scope(base: str, root: str | None = None) -> dict[str, Any]:
+    """What a branch changed, read as blind runs: the kinds of run that can tell (a skill's text
+    changed and the bench has a run for it), the skills that changed and have no run here, and whether
+    a command line changed, which the test suites hold and no blind run needs to replay."""
+    root = root or repo_root()
+    code, _ = progress._git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+    changed = progress.changed_paths(root, base) if code == 0 else None
+    if changed is None:
+        raise SystemExit(f"the files changed since {base} cannot be listed: not a git repository, or {base} is not a "
+                         "commit here (fetch it, or name another with --base)")
+    kinds: list[str] = []
+    uncovered: set[str] = set()
+    skills: set[str] = set()
+    for path in sorted(changed):
+        parts = path.split("/")
+        if "skills" not in parts[:-2]:
+            continue
+        skill = "/".join(parts[:parts.index("skills") + 2])       # skills/<name>, plugins/<p>/skills/<name>, .claude/skills/<name>
+        skills.add(skill)
+        prefix = next((p for p in SKILL_RUNS if path.startswith(p)), None)
+        if prefix is None:
+            uncovered.add(skill)
+            continue
+        kinds += [k for k in SKILL_RUNS[prefix] if k not in kinds]
+    return {"base": base, "kinds": kinds, "uncovered": sorted(uncovered),
+            "cli": any(p.startswith(("cli/", "plugins/ai-sdlc/cli/")) for p in changed), "skills": sorted(skills)}
+
+
+def _median(values: list[int]) -> int:
+    ordered = sorted(values)
+    half = len(ordered) // 2
+    return ordered[half] if len(ordered) % 2 else (ordered[half - 1] + ordered[half]) // 2
+
+
+def cost_view(root: str | None = None) -> list[dict[str, Any]]:
+    """What the recorded runs really cost, per kind of run: the median of the fresh tokens the plan
+    counts, and next to it what the plan leaves out, cache reads and the share of output."""
+    root = root or fixtures.FIXTURES_ROOT
+    by_kind: dict[str, list[dict[str, Any]]] = {}
+    for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        runs = os.path.join(root, name, "runs")
+        for run in sorted(os.listdir(runs)) if os.path.isdir(runs) else []:
+            kind = RUN_KIND_RE.search(run)
+            usage = facts.load_json(os.path.join(runs, run, "usage.json"))
+            if kind and isinstance(usage, dict) and isinstance(usage.get("tokens"), int) and usage["tokens"] > 0:
+                by_kind.setdefault(kind.group(1), []).append(usage)
+    rows = []
+    for kind in sorted(by_kind):
+        runs_ = by_kind[kind]
+        med = {k: _median([int(u.get(k) or 0) for u in runs_]) for k in ("tokens", "output_tokens", "cache_read_tokens", "turns")}
+        weighted = [max(int(u.get("tokens") or 0) - int(u.get("output_tokens") or 0), 0)
+                    + CACHE_READ_WEIGHT * int(u.get("cache_read_tokens") or 0) + OUTPUT_WEIGHT * int(u.get("output_tokens") or 0)
+                    for u in runs_]
+        rows.append({"kind": kind, "runs": len(runs_), **med, "planned": COST.get(kind),
+                     "weighted": _median([round(w) for w in weighted])})
+    return rows
+
+
+def render_cost(rows: list[dict[str, Any]]) -> str:
+    out = ["| Kind | Runs | Fresh tokens (median) | of which output | Cache reads (median) | Turns | Plan counts | Weighted |",
+           "|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        out.append(f"| {r['kind']} | {r['runs']} | {_thousands(r['tokens'])} | {_thousands(r['output_tokens'])} "
+                   f"| {_thousands(r['cache_read_tokens'])} | {r['turns']} | {_thousands(r['planned']) if r['planned'] else ''} "
+                   f"| {_thousands(r['weighted'])} |")
+    out += ["", "Fresh tokens are what `bench plan` adds up. Cache reads are not in it: every turn reads the whole "
+            "conversation again, so they grow with the number of turns, not with what the agent learns.",
+            f"Weighted: for each run, fresh input + {CACHE_READ_WEIGHT} × cache reads + {OUTPUT_WEIGHT} × output, the usual "
+            "price ratios, in fresh-input tokens; the median of the runs. It is what to compare when a change claims to make a run cheaper."]
+    return "\n".join(out) + "\n"
 
 
 def record(row: dict[str, Any], path: str = RESULTS) -> dict[str, Any]:
@@ -855,10 +1020,21 @@ def build_parser(parser: argparse.ArgumentParser | None = None) -> argparse.Argu
     p = parser or argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="bench_command", required=True)
     pl = sub.add_parser("plan", help="the agent runs of a campaign and their estimated cost")
-    pl.add_argument("--kind", action="append", choices=sorted(COST), help="repeatable; default: all")
+    pl.add_argument("--kind", action="append", choices=PLANNED_KINDS, help="repeatable; default: all")
     pl.add_argument("--role", choices=["tuning", "holdout", "all"], default="tuning")
     pl.add_argument("--fixture", action="append", help="repeatable; default: all")
     pl.add_argument("--format", choices=["md", "json"], default="md")
+    pl.add_argument("--changed", action="store_true",
+                    help="only the kinds of run that can tell what this branch changed in skills/, since --base")
+    pl.add_argument("--base", default="origin/main", help="with --changed: the branch to compare with")
+    co = sub.add_parser("cost", help="what the recorded runs really cost per kind: fresh tokens, output, cache reads, turns")
+    co.add_argument("--format", choices=["md", "json"], default="md")
+    rv = sub.add_parser("review", help="plays harness-review with a neutral agent on the repository as found, grades it")
+    rv.add_argument("fixture")
+    rv.add_argument("--work-root", required=True, help="temporary folder outside this repository")
+    rv.add_argument("--out", help="where to file the outputs (default: the fixture's runs/<date>-review-blind)")
+    rv.add_argument("--label", help="generation label for the registry")
+    rv.add_argument("--no-record", action="store_true", help="do not write to the registry")
     pr = sub.add_parser("prepare", help="the working repository of an arm")
     pr.add_argument("fixture")
     pr.add_argument("dest")
@@ -932,7 +1108,13 @@ def main(argv: list[str] | None = None, args: argparse.Namespace | None = None) 
         args = build_parser().parse_args(argv)
     cmd = args.bench_command
     if cmd == "plan":
-        cells = plan(args.kind or sorted(COST), args.role, args.fixture)
+        kinds, scope = list(args.kind or PLANNED_KINDS), None
+        if args.changed:
+            scope = changed_scope(args.base)
+            kinds = [k for k in kinds if k in scope["kinds"]]
+        cells = plan(kinds, args.role, args.fixture) if kinds else []
+        # the cheapest run that can tell first: a campaign stops at the first run that fails
+        cells.sort(key=lambda c: (c["role"] == "holdout", c["tokens"], c["fixture"], c.get("task") or "", c.get("arm") or ""))
         if args.format == "json":
             json.dump(cells, sys.stdout, ensure_ascii=False, indent=2)
             sys.stdout.write("\n")
@@ -941,7 +1123,35 @@ def main(argv: list[str] | None = None, args: argparse.Namespace | None = None) 
         for c in cells:
             print(f"| {c['fixture']} | {c['role']} | {c['kind']} | {c.get('task', '')} | {c.get('arm', '')} | {_thousands(c['tokens'])} |")
         print(f"\n{len(cells)} agent run(s), about {_thousands(sum(c['tokens'] for c in cells))} tokens.")
+        if scope is not None:
+            print(f"Changed since {scope['base']}: {', '.join(scope['skills']) or 'no skill'}.")
+            if "step" in scope["kinds"]:
+                print("harness-step changed: a step is played from a starting harness, `bench step --from …`, "
+                      f"about {_thousands(COST['step'])} tokens a step; it is not in the table.")
+            if scope["uncovered"]:
+                print(f"No blind run in this bench for: {', '.join(scope['uncovered'])}. Their shape is held by the test suites, "
+                      "what their text makes an agent do is not measured.")
+            if scope["cli"]:
+                print("A command line changed: the test suites hold it, no blind run replays it.")
+            if not cells:
+                print("Nothing to play: no blind run can tell this change apart.")
         return 0
+    if cmd == "cost":
+        rows = cost_view()
+        if args.format == "json":
+            json.dump(rows, sys.stdout, ensure_ascii=False, indent=2)
+            sys.stdout.write("\n")
+        else:
+            sys.stdout.write(render_cost(rows))
+        return 0
+    if cmd == "review":
+        done = play_review(resolve(args.fixture), args.work_root, args.out, label=args.label,
+                           results=None if args.no_record else RESULTS)
+        u = done["usage"]
+        sys.stdout.write(done["note"])
+        print((f"{_thousands(u['tokens'])} fresh tokens, {u.get('turns')} turns, {u.get('duration_s')} s, {u.get('denied')} denied\n" if u else "")
+              + f"outputs: {done['out']}" + (f"\nerror: {done['error']}" if done["error"] else ""))
+        return 0 if done["check"]["ok"] else 1
     if cmd == "prepare":
         info = prepare(resolve(args.fixture), args.dest, args.arm, args.overlay)
         print(f"arm {info['arm']} in {info['dest']}; removed: {', '.join(info['removed']) or 'nothing'}"
