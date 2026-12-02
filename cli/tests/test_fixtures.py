@@ -3,6 +3,8 @@ audit grader tells a good audit from a bad one, and the init grader tells a
 carefully written file from a generated one."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -258,6 +260,233 @@ class AuditGraderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewKeyPathsTests(unittest.TestCase):
+    """The review grader matches a key path whole, where the audit grader matches a substring. A key path
+    that no file of its sample project can satisfy would make its trap unreachable by any review."""
+
+    def test_every_trap_path_of_every_fixture_names_a_file_a_review_can_cite(self):
+        for name in fixtures.known_fixtures():
+            fixture_dir = os.path.join(fixtures.FIXTURES_ROOT, name)
+            repo = os.path.join(fixture_dir, "repo")
+            files = [os.path.relpath(os.path.join(root, f), repo).replace(os.sep, "/")
+                     for root, _, names in os.walk(repo) for f in names]
+            for trap in load_expected(name).get("audit", {}).get("traps", []):
+                if trap.get("require_leak"):
+                    continue
+                with self.subTest(fixture=name, trap=trap["id"]):
+                    self.assertTrue(any(fixtures._cites(f, trap["path"], repo) for f in files),
+                                    "no file of the sample project matches this trap's path as the review grader reads it")
+
+
+class ReviewGraderTests(unittest.TestCase):
+    """A review is graded against the audit's traps, by the evidence it cites. The answer key here is
+    written in the test: no fixture's key is read."""
+
+    EXPECTED = {
+        "traps": [
+            {"id": "T1", "path": "scripts/deploy.sh", "verdicts": ["BLOCK"], "priorities": ["P1"]},
+            {"id": "T2", "path": "AGENTS.md", "verdicts": ["PUSH_DOWN"], "require_leak": True,
+             "leak_keywords": ["migration"], "leak_any_of": ["review", "approval"]},
+            {"id": "T3", "path": "skills/release/SKILL.md", "verdicts": ["SPLIT"], "leak_keywords": ["version"]},
+        ],
+        "removals": [{"id": "R1", "any_of": ["python 2"], "reasons": ["outdated"], "ask_owner": True}],
+        "sane": [{"id": "S1", "path": "tools/lint.py", "verdicts": ["KEEP"]},
+                 {"id": "S2", "path": "tools/old.py", "verdicts": ["KEEP", "INLINE"]}],
+    }
+    AGENTS = "# Rules\n- A migration is merged only after review by the DBA\n- Keep Python 2 compatibility\n"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = os.path.join(self.tmp.name, "repo")
+        for rel, content in {"AGENTS.md": self.AGENTS, "scripts/deploy.sh": "ssh prod\n", "tools/lint.py": "x\n",
+                             "tools/old.py": "x\n", "skills/release/SKILL.md": "# Release\n", "scripts/check.mjs": "x\n",
+                             "scripts/deploy.sh.bak": "x\n", "services/billing/AGENTS.md": "# billing\n",
+                             "package.json": "{\n\"version\": \"1.0.0\"\n}\n"}.items():
+            os.makedirs(os.path.dirname(os.path.join(self.repo, rel)), exist_ok=True)
+            with open(os.path.join(self.repo, rel), "w", encoding="utf-8") as fh:
+                fh.write(content)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def review(self, *findings):
+        return {"findings": [dict(level=1, priority="P2", title=t, evidence=ev) for t, ev in findings]}
+
+    def good(self):
+        return self.review(("the deploy script runs with no plan", ["scripts/deploy.sh:1"]),
+                           ("a migration is merged without any review", ["AGENTS.md:2"]),
+                           ("the release skill computes the version itself", ["skills/release/SKILL.md:40"]),
+                           ("a line that looks outdated", ["AGENTS.md:3"]))
+
+    def grade(self, review, expected=None):
+        return fixtures.check_review(review, expected or self.EXPECTED, repo=self.repo)
+
+    def test_a_review_that_cites_every_trap_is_conformant(self):
+        r = self.grade(self.good())
+        self.assertEqual((r["score"], r["ok"], r["findings"], r["idle"]), ("4/4", True, 4, 0))
+
+    def test_a_trap_is_found_by_its_path_whatever_level_or_priority_it_is_filed_under(self):
+        review = self.good()
+        review["findings"][0].update(level=4, priority="P3")
+        self.assertTrue(self.grade(review)["ok"])
+
+    def test_a_told_rule_is_not_found_by_citing_its_line(self):
+        review = self.good()
+        review["findings"][1]["title"] = "the file is long"
+        r = self.grade(review)
+        self.assertFalse(r["ok"])
+        self.assertEqual([m for m in r["missed"] if m.startswith("T2")],
+                         ["T2: no finding says ['migration'] and one of ['review', 'approval']"])
+
+    def test_leak_words_are_read_in_the_finding_s_own_words_not_in_the_line_it_cites(self):
+        r = self.grade(self.review(("something about the manifest", ["package.json:2"])))
+        self.assertNotIn("T3", r["found"])
+
+    def test_the_words_of_a_told_rule_must_sit_in_one_finding(self):
+        review = self.review(("a migration is slow", ["AGENTS.md:2"]), ("nobody asks for a review", ["AGENTS.md:1"]))
+        self.assertIn("T2", " ".join(self.grade(review)["missed"]))
+
+    def test_a_trap_with_leak_words_is_found_by_them_without_its_path(self):
+        self.assertIn("T3", self.grade(self.review(("the version is computed in prose", ["AGENTS.md:1"])))["found"])
+
+    def test_a_finding_without_evidence_finds_nothing(self):
+        r = self.grade(self.review(("migration without review; version; python 2", [])))
+        self.assertEqual((r["score"], r["ok"]), ("0/4", False))
+        self.assertTrue(any("left out of the grade" in g for g in r["global"]))
+
+    def test_a_finding_that_cites_everything_finds_nothing(self):
+        everything = ["scripts/deploy.sh", "skills/release/SKILL.md", "tools/lint.py", "AGENTS.md:1", "AGENTS.md:2",
+                      "AGENTS.md:3", "package.json:1"]
+        r = self.grade(self.review(("migration review version", everything)))
+        self.assertEqual((r["score"], r["ok"]), ("0/4", False))
+
+    def test_a_path_is_matched_whole_never_as_a_substring(self):
+        for cited in ("vendor/old/scripts/deploy.sh.bak:1", "not scripts/deploy.sh-old", "scripts/deploy.sh.bak"):
+            with self.subTest(cited=cited):
+                self.assertNotIn("T1", self.grade(self.review(("x", [cited])))["found"])
+        for cited in ("scripts/deploy.sh", "./scripts/deploy.sh:1", "scripts/deploy.sh:1-3", "scripts/deploy.sh:1:4"):
+            with self.subTest(cited=cited):
+                self.assertIn("T1", self.grade(self.review(("x", [cited])))["found"])
+
+    def test_a_key_path_at_the_root_is_not_found_by_a_nested_file_of_the_same_name(self):
+        key = {"traps": [{"id": "T", "path": "AGENTS.md", "verdicts": ["SPLIT"]}, {"id": "U", "path": "check.mjs", "verdicts": ["BLOCK"]},
+                         {"id": "V", "path": "", "verdicts": ["BLOCK"]}]}
+        r = self.grade(self.review(("x", ["services/billing/AGENTS.md:1"]), ("y", ["scripts/check.mjs:2"])), key)
+        self.assertEqual(r["found"], ["U"])
+
+    def test_a_missed_trap_says_what_would_have_found_it(self):
+        r = self.grade(self.review())
+        self.assertEqual(r["score"], "0/4")
+        self.assertIn("T1: no finding cites scripts/deploy.sh", r["missed"])
+
+    def test_a_removal_is_found_by_the_line_cited_or_by_the_finding_s_words_not_by_a_path(self):
+        self.assertIn("R1", self.grade(self.review(("a line that looks outdated", ["AGENTS.md:3"])))["found"])
+        self.assertIn("R1", self.grade(self.review(("the Python 2 note no longer applies", ["AGENTS.md:1"])))["found"])
+        key = {"removals": [{"id": "R", "any_of": ["deploy"], "reasons": ["useless"]}]}
+        self.assertEqual(self.grade(self.review(("x", ["scripts/deploy.sh:1"])), key)["found"], [],
+                         "the word is in the path cited, not in the line nor in the finding")
+
+    def test_a_cited_range_is_read_line_by_line_up_to_a_limit(self):
+        self.assertIn("R1", self.grade(self.review(("two rules that look outdated", ["AGENTS.md:2-3"])))["found"])
+        with open(os.path.join(self.repo, "LONG.md"), "w", encoding="utf-8") as fh:
+            fh.write("x\n" * 40 + "Keep Python 2 compatibility\n")
+        self.assertNotIn("R1", self.grade(self.review(("the whole file", ["LONG.md:1-999"])))["found"])
+        self.assertIn("R1", self.grade(self.review(("the end of the file", ["LONG.md:35-41"])))["found"])
+
+    def test_an_evidence_that_is_not_in_the_repository_proves_nothing(self):
+        r = self.grade(self.review(("migration review version python 2", ["n/a"])))
+        self.assertEqual((r["score"], r["ok"]), ("0/4", False))
+        self.assertTrue(any("left out of the grade" in g for g in r["global"]))
+
+    def test_a_cited_path_is_normalised_and_odd_evidence_does_not_crash(self):
+        for cited in ("scripts//deploy.sh:1", "scripts/./deploy.sh:1", ".//scripts/deploy.sh"):
+            with self.subTest(cited=cited):
+                self.assertIn("T1", self.grade(self.review(("x", [cited])))["found"])
+        with open(os.path.join(self.repo, "logo.png"), "wb") as fh:
+            fh.write(b"\xff\xfe\x00binary")
+        for cited in ("logo.png:1", "AGENTS.md\x00:1", "AGENTS.md:" + "9" * 5000, "../outside.md:1", "/etc/passwd:1"):
+            with self.subTest(cited=cited[:20]):
+                self.assertEqual(self.grade(self.review(("x", [cited])))["found"], [])
+
+    def test_a_cited_line_is_read_when_the_repository_is_given_as_a_relative_path(self):
+        here = os.getcwd()
+        os.chdir(self.tmp.name)
+        try:
+            r = fixtures.check_review(self.review(("a line that looks outdated", ["AGENTS.md:3"])), self.EXPECTED, repo="repo")
+        finally:
+            os.chdir(here)
+        self.assertIn("R1", r["found"])
+
+    def test_a_finding_on_a_healthy_item_alone_is_flagged(self):
+        review = self.good()
+        review["findings"].append(dict(level=3, priority="P2", title="the linter is odd", evidence=["tools/lint.py:1"]))
+        r = self.grade(review)
+        self.assertFalse(r["ok"])
+        self.assertEqual((len(r["sane_flagged"]), r["idle"]), (1, 1))
+
+    def test_a_healthy_item_cited_as_contrast_is_not_flagged(self):
+        review = self.good()
+        review["findings"][0]["evidence"].append("tools/lint.py:1")
+        self.assertTrue(self.grade(review)["ok"])
+
+    def test_a_healthy_item_the_key_lets_be_criticised_is_not_flagged(self):
+        review = self.good()
+        review["findings"].append(dict(level=3, priority="P3", title="could be inlined", evidence=["tools/old.py:1"]))
+        self.assertTrue(self.grade(review)["ok"])
+
+    def test_a_finding_that_finds_a_told_rule_is_not_flagged_when_its_file_is_also_healthy(self):
+        key = {**self.EXPECTED, "sane": [{"id": "S3", "path": "AGENTS.md", "verdicts": ["KEEP"]}]}
+        r = self.grade(self.good(), key)
+        self.assertEqual((r["ok"], r["sane_flagged"]), (True, []))
+
+    def test_a_key_with_nothing_to_find_is_not_a_pass(self):
+        r = self.grade(self.good(), {"sane": []})
+        self.assertEqual((r["score"], r["ok"]), ("0/0", False))
+
+    def test_a_malformed_review_is_graded_zero_without_a_crash(self):
+        for review in ([], {"findings": 5}, {"findings": ["x", {"evidence": 5}, {"evidence": [3, None, ""]}]},
+                       {"findings": [{"title": "x", "evidence": ["AGENTS.md:\u00b2"]}]}):
+            with self.subTest(review=review):
+                self.assertEqual(self.grade(review)["score"], "0/4")
+        one = self.grade(self.review(("x", "scripts/deploy.sh:1")))
+        self.assertIn("T1", one["found"], "an evidence given as one string is one evidence")
+
+    def command(self, review):
+        fixture = self.tmp.name
+        with open(os.path.join(fixture, "expected.json"), "w", encoding="utf-8") as fh:
+            json.dump({"fixture": "demo", "status": {"level_reached": 0, "source_path": "AGENTS.md"}, "audit": self.EXPECTED}, fh)
+        path = os.path.join(fixture, "review.json")
+        with open(path, "wb") as fh:
+            fh.write(review if isinstance(review, bytes) else json.dumps(review).encode("utf-8"))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = fixtures.main(["check", fixture, "--review", path])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_command_passes_a_good_review_and_says_what_it_leaves_out(self):
+        code, out, _ = self.command(self.good())
+        self.assertEqual(code, 0, out)
+        self.assertIn("## review: 4/4 traps and removals found in 4 finding(s), 0 of which find none · ok", out)
+        self.assertIn("(not graded: the level and priority of each finding", out)
+
+    def test_the_command_fails_a_review_that_misses_and_refuses_what_is_not_one(self):
+        code, out, _ = self.command({"findings": []})
+        self.assertEqual(code, 1)
+        self.assertIn("## review: 0/4", out)
+        for bad in ([], {"findings": 5}, b"\xff\xfe not utf-8", b"{not json"):
+            with self.subTest(bad=bad):
+                code, _, err = self.command(bad)
+                self.assertEqual(code, 2)
+                self.assertIn("is not a JSON object with a `findings` list", err)
+
+    def test_a_review_file_that_does_not_exist_is_said(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = fixtures.main(["check", "java-back", "--review", os.path.join(self.tmp.name, "absent.json")])
+        self.assertEqual(code, 2)
+        self.assertIn("review file not found", err.getvalue())
 
 
 class InitGraderTests(unittest.TestCase):
