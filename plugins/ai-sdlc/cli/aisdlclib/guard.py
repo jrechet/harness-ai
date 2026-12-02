@@ -1,6 +1,12 @@
 """The guardrail "an agent does not deliver": says whether a shell command tags, publishes or deploys.
 
-Called by a hook of the plugin before each command of the agent. It refuses what sends something out: a
+It is off unless asked for. Installing the plugin gives skills, not a constraint on every agent of every
+repository: the hook lets everything through until one of three things switches it on. The team asked for
+it in the repository (`AI_SDLC_GUARD=1` under `env` in `.claude/settings.json`); the session's environment
+sets `AI_SDLC_GUARD=1`; or an ai-sdlc skill was used in this very session, which the hook sees because
+every skill calls the plugin's command line. Each refusal says which of the three applies.
+
+Once on, it is called before each command of the agent. It refuses what sends something out: a
 git tag created, moved or pushed, a release or a workflow started on the forge, a package or image
 publication, a deployment through the usual tools, a `make` target or a delivery script, the commands the
 team's delivery procedure writes itself, and those of its runbook that it does not mark read-only.
@@ -19,7 +25,9 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
+import tempfile
 from typing import Any
 
 MAX_COMMAND = 20_000        # beyond this, the command is judged on its text, without being split
@@ -29,6 +37,19 @@ MAX_WORK = 300              # nested commands examined, at most: beyond this we 
 GIT_TIMEOUT = 3             # seconds: the whole hook must answer before its own timeout
 ALLOW_ENV = "AI_SDLC_ALLOW_AGENT_DELIVERY"   # set by the team in the session's environment, never by the agent
 ALLOW_ENV_ALIASES = (ALLOW_ENV, "AI_SDLC_LIVRAISON_PAR_AGENT")   # the former name is still read
+ON_ENV = "AI_SDLC_GUARD"                # "1" switches the guardrail on: in the session's environment, or under `env` in the repository's settings
+STATE_ENV = "AI_SDLC_GUARD_STATE"       # where the sessions that used an ai-sdlc skill are remembered; default: a folder of the temp dir
+STATE_NAME = "ai-sdlc-guard"
+PROJECT_SETTINGS = (".claude/settings.json", ".claude/settings.local.json")
+WHY_ENV = "the session's environment sets AI_SDLC_GUARD=1"
+WHY_REPOSITORY = "this repository's settings set AI_SDLC_GUARD=1"
+WHY_SESSION = "an ai-sdlc skill was used in this session"
+# the commands of the plugin's command line that its skills call (plugins/ai-sdlc/skills/*/SKILL.md): running
+# one of them is what "a skill of the plugin was used" means. Not `guard`, `fixture`, `ci` or `measure`: trying
+# the guardrail, grading a sample case, a pipeline's gates and a person's figures start no skill.
+SKILL_COMMANDS = frozenset({"context", "status", "size", "ticket", "dev", "qa", "secu", "review", "ship", "run"})
+_SESSION = re.compile(r"[A-Za-z0-9_-]{1,128}")
+_SESSION_IN_TEXT = re.compile(r'"session_id"\s*:\s*"([A-Za-z0-9_-]{1,128})"')
 # the team's delivery procedure, under its English name and its former French name: both are read
 PROCEDURES = ("docs/agents/delivery.md", "docs/agents/livraison.md")
 # the team's runbook, same two names: its commands are refused unless the line marks them read-only
@@ -100,7 +121,7 @@ _PASS = {("npx",), ("bunx",), ("pnpx",), ("npm", "exec"), ("npm", "x"), ("pnpm",
 _CRUDE = re.compile(r"\bgit\b[^\n;&|]{0,200}\btag\s+(?!-l\b|--list\b|-n\b|--contains\b|--sort\b|--points-at\b)\S|\bpush\b[^\n;&|]{0,200}(?:--tags|\btag\s)|"
                     r"\bgh\s+(?:release|workflow)\s+(?:create|run)|\b(?:npm|pnpm|yarn|cargo|twine|poetry)\s+(?:publish|upload)\b|"
                     r"\b(?:kubectl|helm|terraform)\s+(?:apply|upgrade|install|destroy)\b|\bmake\s+(?:deploy|release|livr|publish)", re.IGNORECASE)
-_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_]\w*)\1")
+_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][\w.-]*)\1")
 _TO_SHELL = re.compile(r"(?:^|[|;&(\s])(?:sudo\s+)?(?:/[\w/.-]*/)?(?:sh|bash|zsh|dash|ksh)\b")
 _READ_ONLY = re.compile(r"(?<!not )(?<!pas en )(?:read[- ]?only|lecture[- ]seule)", re.IGNORECASE)
 _PLACEHOLDER = re.compile(r"<[^<>\n]*>")
@@ -185,12 +206,23 @@ def _without_heredocs(command: str) -> tuple[str, list[str], list[str]]:
 
 
 def _join_lines(command: str) -> str:
-    """A newline outside quotes becomes a ";"."""
-    out, quote, escaped, line = [], "", False, ""
+    """A newline outside quotes becomes a ";". As in a shell, a backslash before the newline continues the
+    line, and a `#` that starts a word outside quotes opens a comment up to the end of its line: without
+    this, a comment line hid every command after it, and a continued line was cut in two."""
+    out, quote, escaped, line, comment = [], "", False, "", False
     for ch in command + "\n":
-        if ch == "\n" and not quote:
-            out.append(line)
-            line, escaped = "", False
+        if ch == "\n":
+            if escaped and not comment:        # a continued line: the backslash and the newline vanish
+                line, escaped = line[:-1], False
+                continue
+            if not quote:
+                out.append(line)
+                line, escaped, comment = "", False, False
+                continue
+        if comment:
+            continue
+        if ch == "#" and not quote and not escaped and (not line or line[-1].isspace()):
+            comment = True
             continue
         line += ch
         if escaped:
@@ -237,6 +269,7 @@ def _segments(command: str) -> list[tuple[list[str], list[str], list[str]]]:
     Redirections are removed with their target. Raises ValueError if the line cannot be split."""
     lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
+    lexer.commenters = ""      # comments are removed line by line in `_join_lines`; a `#` inside a word is a letter
     out: list[tuple[list[str], list[str], list[str]]] = []
     words: list[str] = []
     fed: list[str] = []
@@ -562,21 +595,161 @@ def _carries_gate(text: str) -> bool:
         return _names_gate(re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), text))
 
 
+def _switch_in(text: str) -> bool:
+    """Whether a settings file with this content switches the guardrail on: `env.AI_SDLC_GUARD` is "1" in a
+    file that is valid JSON. A file that cannot be read as JSON switches nothing on."""
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(data, dict) and isinstance(data.get("env"), dict) and data["env"].get(ON_ENV) == "1"
+
+
+def state_dir(environ: dict[str, str]) -> str:
+    """Where the sessions that used a skill of the plugin are remembered. The temp folder is read from the
+    environment, not probed: a hook that is off writes nothing, not even a file created and deleted."""
+    if environ.get(STATE_ENV):
+        return environ[STATE_ENV]
+    uid = os.getuid() if hasattr(os, "getuid") else "user"
+    return os.path.join(environ.get("TMPDIR") or (tempfile.gettempdir() if os.name == "nt" else "/tmp"), f"{STATE_NAME}-{uid}")
+
+
+def _own_folder(path: str) -> bool:
+    """The state folder is a real folder of this user: not a link, not someone else's in a shared temp folder."""
+    try:
+        found = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISDIR(found.st_mode) and (not hasattr(os, "getuid") or found.st_uid == os.getuid())
+
+
+def _marker(environ: dict[str, str], session: Any) -> str | None:
+    """The file that remembers a session used a skill of the plugin; None when the session has no usable id."""
+    if not isinstance(session, str) or not _SESSION.fullmatch(session):
+        return None
+    return os.path.join(state_dir(environ), session)
+
+
+def _remembered(marker: str) -> bool:
+    try:
+        return _own_folder(os.path.dirname(marker)) and stat.S_ISREG(os.lstat(marker).st_mode)
+    except OSError:
+        return False
+
+
+def _remember(marker: str) -> bool:
+    """Writes the marker, as a new plain file in a folder of this user. False when it cannot: the guardrail
+    then stays off for the session, which is the side to fail on when nobody asked for it by a setting."""
+    folder = os.path.dirname(marker)
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        if not _own_folder(folder):
+            return False
+        os.close(os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600))
+    except FileExistsError:
+        return _remembered(marker)
+    except OSError:
+        return False
+    return True
+
+
+def starts_a_skill(command: str, depth: int = 0) -> bool:
+    """Whether a shell line runs the plugin's command line with one of the commands its skills call: the
+    program of a simple command is `ai_sdlc.py`, or a Python interpreter given it as its script. A line that
+    only names the file (a grep, a diff, an editor, a commit message) starts nothing."""
+    lines, kept, index = command.split("\n"), [], 0
+    while index < len(lines):          # a text fed to a command is not a command, unless it is fed to a shell
+        line = lines[index]
+        kept.append(line)
+        index += 1
+        found = _heredoc_in(line)
+        end = next((i for i in range(index, len(lines)) if lines[i].strip() == found[2]), None) if found else None
+        if end is not None:
+            if _TO_SHELL.search(_blank_quotes(line)) and depth < 2 and starts_a_skill("\n".join(lines[index:end]), depth + 1):
+                return True
+            index = end + 1
+    text = "\n".join(kept)
+    if depth < 2 and any(starts_a_skill(inner, depth + 1) for inner in _executed_inside(text)):
+        return True                    # `$(…)` and backticks run what they hold
+    try:
+        segments = _segments(_join_lines(text))
+    except ValueError:
+        return False
+    for words, _, _ in segments:
+        argv = _strip(list(words))
+        if not argv:
+            continue
+        name, rest = argv[0].rsplit("/", 1)[-1], argv[1:]
+        if name in _SHELLS and "-c" in rest[:-1]:
+            if depth < 2 and starts_a_skill(rest[rest.index("-c") + 1], depth + 1):
+                return True
+            continue
+        if re.fullmatch(r"python[0-9.]*", name):
+            while rest and rest[0].startswith("-"):
+                rest = rest[1:]
+            if not rest:
+                continue
+            name, rest = rest[0].rsplit("/", 1)[-1], rest[1:]
+        # asking a command for its help is reading the manual, not using the skill
+        if name == "ai_sdlc.py" and rest and rest[0] in SKILL_COMMANDS and not {"--help", "-h"} & set(rest):
+            return True
+    return False
+
+
+def switched_on(payload: Any, raw: str, environ: dict[str, str]) -> str | None:
+    """Why the guardrail applies to this call, or None: it is off unless asked for. A call that starts a
+    skill's command marks the session, and the guardrail is on from that call."""
+    if environ.get(ON_ENV) == "1":
+        return WHY_ENV
+    call = payload if isinstance(payload, dict) else {}
+    repo = environ.get("CLAUDE_PROJECT_DIR") or call.get("cwd")
+    if isinstance(repo, str) and "\0" not in repo:
+        for name in PROJECT_SETTINGS:
+            try:
+                with open(os.path.join(repo, name), encoding="utf-8", errors="replace") as fh:
+                    if _switch_in(fh.read(MAX_SETTINGS)):
+                        return WHY_REPOSITORY
+            except (OSError, ValueError):
+                continue
+    session = call.get("session_id")
+    if session is None:
+        found = _SESSION_IN_TEXT.search(raw[:MAX_STDIN])
+        session = found.group(1) if found else None
+    marker = _marker(environ, session)
+    if marker is None:
+        return None
+    if _remembered(marker):
+        return WHY_SESSION
+    command = _command(call) if call else None
+    if isinstance(command, str) and len(command) <= MAX_COMMAND and starts_a_skill(command) and _remember(marker):
+        return WHY_SESSION
+    return None
+
+
+def names_state(command: str, environ: dict[str, str]) -> bool:
+    """Whether a command names the folder where the sessions are remembered, by its path or by its name."""
+    folder = state_dir(environ).rstrip("/")
+    name = os.path.basename(folder)
+    return (len(folder) >= 8 and folder in command) or (name.startswith(STATE_NAME) and name in command)
+
+
 def settings_edit(tool_input: dict[str, Any], cwd: Any = ".") -> list[str]:
-    """Why a Write or an Edit is refused: it leaves the variable of the gate in a settings file of the agent. An
-    edit is judged on the file it leaves, read from the disk: the name can be assembled from two halves."""
+    """Why a Write or an Edit is refused: it leaves the variable of the gate in a settings file of the agent,
+    or it takes out of that file the line that switches this guardrail on. An edit is judged on the file it
+    leaves, read from the disk: the name can be assembled from two halves."""
     path = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not _is_settings(path):
         return []
+    try:
+        with open(os.path.join(cwd if isinstance(cwd, str) else ".", path), encoding="utf-8", errors="replace") as fh:
+            before = fh.read(MAX_SETTINGS)
+    except (OSError, ValueError):
+        before = ""
     content = tool_input.get("content")
     if isinstance(content, str):
         after = content
     else:
-        try:
-            with open(os.path.join(cwd if isinstance(cwd, str) else ".", path), encoding="utf-8", errors="replace") as fh:
-                after = fh.read(MAX_SETTINGS)
-        except (OSError, ValueError):
-            after = ""
+        after = before
         edits = tool_input.get("edits") if isinstance(tool_input.get("edits"), list) else [tool_input]
         for edit in edits[:1000]:
             old, new = (edit.get("old_string"), edit.get("new_string")) if isinstance(edit, dict) else (None, None)
@@ -586,9 +759,12 @@ def settings_edit(tool_input: dict[str, Any], cwd: Any = ".") -> list[str]:
                 after += new
             elif isinstance(old, str) and old:
                 after = after.replace(old, new) if edit.get("replace_all") is True else after.replace(old, new, 1)
-    if not _carries_gate(after):
-        return []
-    return ["it leaves, in the agent's own settings (`.claude/settings*.json`), the variable that opens the gate of this guardrail"]
+    found = []
+    if _carries_gate(after):
+        found.append("it leaves, in the agent's own settings (`.claude/settings*.json`), the variable that opens the gate of this guardrail")
+    if _switch_in(before) and not _switch_in(after):
+        found.append("it takes out of the settings (`.claude/settings*.json`) the line that switches this guardrail on")
+    return found
 
 
 def render(found: list[str]) -> str:
@@ -697,6 +873,22 @@ def run_hook(raw: str, environ: dict[str, str]) -> tuple[int, str]:
     or truncated input, or an internal error, is judged on its text rather than opening the door."""
     if any(environ.get(name) == "1" for name in ALLOW_ENV_ALIASES):
         return 0, ""
+    try:
+        early = json.loads(raw)
+    except (ValueError, RecursionError):
+        early = None
+    try:
+        why = switched_on(early, raw, environ)
+    except Exception:   # noqa: BLE001 — off unless asked for: what cannot be read does not switch it on
+        why = None
+    if why is None:
+        return 0, ""
+    code, message = _judge(raw, environ)
+    return code, (message + f"This guardrail is on because {why}.\n" if code == 2 else message)
+
+
+def _judge(raw: str, environ: dict[str, str]) -> tuple[int, str]:
+    """The verdict on a call once the guardrail is on."""
     text = raw[:MAX_STDIN]
     fallback = (0, "")
     if _CRUDE.search(text):
@@ -711,7 +903,12 @@ def run_hook(raw: str, environ: dict[str, str]) -> tuple[int, str]:
         repo = environ.get("CLAUDE_PROJECT_DIR") or (payload.get("cwd") if isinstance(payload, dict) else None) or "."
         # the hook fires on every tool of every server: only a call that carries a command pays for the git
         # reads of the procedure and of the tags; an edit, or a tool without a command, needs neither
-        known = _command(payload) is not None and isinstance(repo, str) and "\0" not in repo and os.path.isdir(repo)
+        command = _command(payload)
+        # the folder that remembers which sessions the guardrail is on for is not the agent's to touch
+        if isinstance(command, str) and names_state(command, environ):
+            return 2, ("ai-sdlc: command refused, it names the folder where this guardrail remembers the sessions it is on for. "
+                       "That folder is not the agent's to touch.\n")
+        known = command is not None and isinstance(repo, str) and "\0" not in repo and os.path.isdir(repo)
         return hook(payload, team_lines(repo) if known else None, tag_names(repo) if known else None)
     except Exception:   # noqa: BLE001 — a guardrail that crashes would let everything through: fall back, do not raise
         return fallback
