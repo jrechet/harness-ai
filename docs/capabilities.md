@@ -92,7 +92,7 @@ States: `done`, `in progress`, `to do`, `waiting` (for a decision or a request f
 | D1 | Placement grid and `harness-design` skill | done | 2026-11-14 | PR 12 to 20; 7 of 7 blind after the `incident=forget` fix |
 | D2 | Replay the held-out fixture `ticket-to-pr` since the grid was fixed | done | 2026-11-15 | `runs/2026-11-15-blind-2`: 12 of 12, one run. Three limits of the grid noted in its log, not fixed according to it |
 | D3 | The three limits of the placement grid reported by the blind run of D2: a hook check that must read Jira, "nothing merges without approval" between limit and rule, a limit of the agent held by the server | waiting | 2026-11-21 | Noted on 2026-11-15 in `fixtures/design/ticket-to-pr/traps.md` and not fixed from that fixture, which only measures. No row until now. Waits for the owner: fix them in the grid or drop them (default proposed: fix) |
-| R1 | Common report as a one-page HTML | done | 2026-11-14 | `harness report`, `docs/examples/report-skill-weekly-digest.html` (an invented skill since 2026-11-26, row N18) |
+| R1 | Common report as a one-page HTML | done | 2026-11-14 | `harness report`, `docs/examples/report-skill-weekly-digest.html` (an invented skill since 2026-11-26, row N27) |
 | S1 | Plugin `ai-sdlc`: context, extension points | done | 2026-11-15 | PR 22 |
 | S2 | Skill `review`, rendered by the CLI, trapped PR, first measurement | done | 2026-11-15 | PR 23 and 24; a single run, fixture probably too easy. Played on the French text: the English rewrite of 2026-11-17 and its guiding map have not been played |
 | S3 | Skill `dev`, computed size, PR body | done | 2026-11-15 | PR 25; never played |
