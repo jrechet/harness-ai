@@ -1,0 +1,13 @@
+{
+  "tokens": 54169,
+  "cache_read_tokens": 423285,
+  "output_tokens": 12652,
+  "turns": 33,
+  "duration_s": 114,
+  "denied": 2,
+  "denied_commands": [
+    "K=<work>/w-dxtyirxy/kit; cd ../repo; python3 $K/cli/harness.py review --inventory . ; echo ----; python3 $K/cli/harness.py review . ; echo ----; python3 $K/cli/",
+    "for f in AGENTS.md CLAUDE.md services/billing/AGENTS.md .github/workflows/ci.yml .github/CODEOWNERS CONTRIBUTING.md README.md docs/operations.md docs/adr/*.md d"
+  ],
+  "error": null
+}

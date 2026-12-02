@@ -16,6 +16,7 @@ Not sure which of the lines below fits: `harness-guide`, the skill that reads th
 | Know where the repository stands, what the next step is, go up one level, or stop at one | `harness-step` | `harness-audit` for a full review |
 | Keep the level in view above the prompt while you work | the plugin harness-hud, a Claude Code mod installed apart from this one (its install line is in the README, under "Install the skills"); its command harness-hud opens the pane | it only shows the state last written: `harness-medals` to have it explained, `harness-step` to move |
 | Have the level told as a medal, the unlocked achievements, a badge or the medals page | `harness-medals` | it changes nothing but its medals file: to move, `harness-step` |
+| Get a quick review without the step-by-step path: what is there, what the setup does not do, what is wrong level by level with P1, P2, P3; then have only what you name fixed ("fix the P1 of level 2"). Also to understand a setup you did not write, a large agent framework included | `harness-review` | `harness-audit` for one verdict per file and a written report; `harness-init` then `harness-step` to be guided through the whole setup |
 | Audit an existing setup: is each rule, skill, agent, script and workflow in its place, what still serves | `harness-audit` | `harness-design` for one piece only |
 | Have one skill, agent or rule reviewed and explained: what is good, what is weak, which concept is behind it; nothing is written, no level is mentioned | `harness-coach` | `harness-design` to place the pieces and set up the files |
 | Create one skill, agent, rule, hook or tool, or put an existing one right: "skill or agent?", "should this be code?", "where do I put this?" | `harness-design` | `harness-coach` to understand first, without changing anything |
@@ -44,6 +45,7 @@ Not sure which of the lines below fits: `harness-guide`, the skill that reads th
 
 ## Neighbours that are often confused
 
+- **review, the guided path, or audit?** A first look that writes nothing and leaves you the choice of what to fix: `harness-review`. The whole setup built with you, one level at a time: `harness-init`, then `harness-step`. One verdict on every file, with removals and a report kept in the repository: `harness-audit`.
 - **init, step or audit?** Nothing yet, or a long file to redo: `harness-init`. Level 1 reached and you want the next thing: `harness-step`. You want a verdict on everything that exists, with removals: `harness-audit`.
 - **coach or design?** Both read one piece with the same grid. `harness-coach` explains and stops: what holds, what does not, in named concepts. `harness-design` shows the plan and sets up the files.
 - **design or audit?** One piece, new or existing: `harness-design`. The whole setup: `harness-audit`.
@@ -63,6 +65,7 @@ The `harness-ai` plugin installs the whole repository, so both command lines are
 | `harness target` | declares where you want to stop: beyond it, nothing is proposed |
 | `harness ignore` | sets a check of the levels aside, with its reason: the level is then reached without it, shown as set aside; alone, lists the checks |
 | `harness session` | `measure`: what one Claude Code session cost (an estimate for the whole session, and output tokens by skill), how many prompts you typed and how many tool calls were refused or interrupted; `note "…"`: your own words on what suited you or not; `list`: the sessions measured. Kept on the machine, nothing is sent |
+| `harness review` | what is there (every instruction file, skill, agent, command, hook and workflow, with its size) and what is wrong level by level, each finding P1 to P3; `--inventory` for the list alone, `--findings` to check and merge what a reader found, `--level` and `--priority` for the list to fix. Writes nothing |
 | `harness rules` | each rule of `AGENTS.md`, its date, its guardrail, its why |
 | `harness medals` | the medal and the achievements, `--page` for the page |
 | `harness commands` | the commands an agent does not guess: what the CI really runs |

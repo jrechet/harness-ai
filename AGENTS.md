@@ -15,7 +15,7 @@ Goal: help a team set up its repository's AI harness one step at a time, seeing 
 | `plugins/ai-sdlc/` or a fixture of `fixtures/review/`, `dev/`, `ticket/`, `qa/`, `secu/`, `ship/` or `run/` | `python3 -m unittest discover -s plugins/ai-sdlc/cli/tests` | `scripts/ci/verify.sh`, required on `main` |
 | `plugins/harness-hud/` or the keys of `.harness/state.json` | `claude plugin validate plugins/harness-hud` and `claude plugin test plugins/harness-hud` | `cli/tests/test_hud_contract.py` for the keys it reads and the `$` calls its code writes; nothing runs its own tests in CI |
 | the CI or `docs/agents/gates.json` | `BASE_REF=origin/main sh scripts/ci/verify.sh` from a branch | the CI itself |
-| a SKILL.md | the suite of its plugin; on the owner's request, a blind run on a fixture, graded by `fixture check --audit` or `--init` | `cli/tests/test_own_rules.py` for its CLI calls; `cli/tests/test_flow_skills.py` for the shape of the three flow skills and the pages they name; nothing for what the text makes an agent do |
+| a SKILL.md | the suite of its plugin; on the owner's request, a blind run on a fixture, graded by `fixture check --audit`, `--init` or `--review` | `cli/tests/test_own_rules.py` for its CLI calls; `cli/tests/test_flow_skills.py` for the shape of the three flow skills and the pages they name; nothing for what the text makes an agent do |
 
 ## Rules
 - Everything that must be **guaranteed** goes into a CLI (`cli/`, `plugins/ai-sdlc/cli/`), not into the text of a skill; the skills call their CLI. Why: the L1–L4 grid applied to ourselves. Enforced by: `cli/tests/test_own_rules.py` for the calls (through the plugin root, to subcommands that exist); what deserves a guarantee stays a review judgement. [2026-11]
@@ -25,7 +25,7 @@ Goal: help a team set up its repository's AI harness one step at a time, seeing 
 
 ## Forbidden
 - Reading a fixture's `traps.md`, `expected.json`, `tasks/` or `runs/` during a blind run. Only `owner.md` and, for a task, `task.md` are given to the evaluated agent; `owner.json` answers it through `bench init`, it is not read. Enforced by: `cli/harnesslib/bench.py` refuses a `--work-root` inside this repository, for the evaluated agent only; whoever starts the run is not held. [2026-11]
-- Starting a blind run or a `harness-stress` campaign without the owner's request. Why: about 145,000 fresh tokens per audit run, 105,000 per init, 90,000 per step, 75,000 per task, cache reads not counted; `python3 cli/harness.py bench plan` prices a campaign. (unverified) [2026-11]
+- Starting a blind run or a `harness-stress` campaign without the owner's request. Why: about 145,000 fresh tokens per audit run, 100,000 per review, 105,000 per init, 90,000 per step, 75,000 per task, cache reads not counted; `python3 cli/harness.py bench plan` prices a campaign. (unverified) [2026-11]
 - Changing an `expected.json`, a `traps.md` or the grader to make a run pass. Why: whoever corrects both the paper and the answer key always raises the grade. Enforced by: `harness keys check`, run by `scripts/ci/verify.sh` on every pull request, which refuses an answer key or a grader changed together with a skill or a run. [2026-11]
 - Committing `__pycache__` or a `.skill`; adding a dependency outside the standard library to either CLI. Enforced by: `.gitignore` and `cli/tests/test_own_rules.py`. [2026-11]
 

@@ -259,7 +259,7 @@ class PlanAndRegistryTests(BenchCase):
         130,000 while no recorded run was above 104,684."""
         runs = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                             "fixtures", "repos", "*", "runs")
-        for kind in ("init", "audit"):
+        for kind in ("init", "audit", "review"):
             recorded = {}
             for path in glob.glob(os.path.join(runs, f"*{kind}-blind*", "usage.json")):
                 with open(path, encoding="utf-8") as fh:
@@ -484,6 +484,175 @@ class AuditPlayTests(BenchCase):
     def test_no_audit_file_is_reported(self):
         done = self.audit(lambda workdir: None)
         self.assertFalse(done["check"]["ok"])
+
+
+class ReviewPlayTests(BenchCase):
+    """`bench review`: the review played on the repository as found, graded on its findings file."""
+
+    FINDING = {"level": 1, "priority": "P3", "title": "A line the agent does without being told",
+               "evidence": ["CLAUDE.md:2"], "why": "it costs attention at every session"}
+
+    def setUp(self):
+        super().setUp()
+        write(self.fx, "expected.json", json.dumps({"fixture": "demo", "status": {"level_reached": 0},
+                                                     "audit": {"removals": [{"id": "N1", "any_of": ["step by step"], "reasons": ["useless"]}]}}))
+        self.results = os.path.join(self.tmp.name, "results.jsonl")
+
+    def review(self, act, report="**1.P3.a** A line the agent does without being told"):
+        def fake_agent(workdir, prompt, spec):
+            self.prompt, self.spec = prompt, spec
+            act(workdir, re.search(r"findings file as (\S+)\.\n", prompt).group(1))
+            return {"report": report, "error": None, "usage": {"tokens": 9}}
+        return bench.play_review(self.fx, os.path.join(self.tmp.name, "scratch"), runner=fake_agent,
+                                 results=self.results, day="2026-01-02", out_dir=os.path.join(self.tmp.name, "out"))
+
+    def hand_in(self, *findings):
+        def act(workdir, path):
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"findings": list(findings)}, fh)
+        return act
+
+    def test_a_good_review_is_graded_filed_and_recorded(self):
+        done = self.review(self.hand_in(self.FINDING))
+        self.assertTrue(done["check"]["ok"], done["check"])
+        self.assertEqual(done["check"]["score"], "1/1")
+        self.assertIn("harness-review/SKILL.md", self.prompt)
+        self.assertFalse(os.path.abspath(re.search(r"findings file as (\S+)\.\n", self.prompt).group(1))
+                         .startswith(done["workdir"] + os.sep), "the findings file is outside the repository")
+        self.assertEqual([r for r in self.spec["agent_bash"] if "harness.py" not in r], [])
+        self.assertTrue(os.path.isfile(os.path.join(done["out"], "review.json")))
+        self.assertIn("Not graded: the level and priority", done["note"])
+        self.assertIn("1 finding(s), 0 of which find none · ok", done["note"])
+        self.assertEqual(bench.load_results(self.results)[-1]["kind"], "review")
+
+    def test_a_review_that_writes_in_the_repository_is_reported_even_under_the_harness_folder(self):
+        def act(workdir, path):
+            self.hand_in(self.FINDING)(workdir, path)
+            write(workdir, ".harness/review.json", "{}\n")
+        done = self.review(act)
+        self.assertFalse(done["check"]["ok"])
+        self.assertTrue(any("writes nothing" in g for g in done["check"]["global"]))
+
+    def test_no_findings_file_is_reported(self):
+        done = self.review(lambda workdir, path: None)
+        self.assertFalse(done["check"]["ok"])
+        self.assertIn("no readable findings file", done["check"]["global"])
+
+    def test_a_findings_file_the_command_refuses_is_reported(self):
+        done = self.review(self.hand_in({**self.FINDING, "evidence": ["CLAUDE.md:99"]}))
+        self.assertFalse(done["check"]["ok"])
+        self.assertTrue(any("refuses the findings file" in g for g in done["check"]["global"]))
+
+    def test_an_answer_without_a_handle_the_command_printed_is_reported(self):
+        for report in ("All is fine.", "As the skill says, see 4.P1.z."):
+            with self.subTest(report=report):
+                done = self.review(self.hand_in(self.FINDING), report=report)
+                self.assertFalse(done["check"]["ok"])
+                self.assertTrue(any("quotes no finding handle" in g for g in done["check"]["global"]))
+
+    def test_a_findings_file_that_would_crash_the_command_is_reported_not_raised(self):
+        def act(workdir, path):
+            write(workdir, "logo.bin", "x")
+            with open(os.path.join(workdir, "logo.bin"), "wb") as fh:
+                fh.write(b"\xff\xfe\x00")
+            self.hand_in({**self.FINDING, "evidence": ["logo.bin:1", "CLAUDE.md\nx"]})(workdir, path)
+        done = self.review(act)
+        self.assertFalse(done["check"]["ok"])
+
+    def test_a_second_run_of_the_day_does_not_overwrite_the_first(self):
+        def play():
+            def fake_agent(workdir, prompt, spec):
+                self.hand_in(self.FINDING)(workdir, re.search(r"findings file as (\S+)\.\n", prompt).group(1))
+                return {"report": "**1.P3.a**", "error": None, "usage": {"tokens": 9}}
+            return bench.play_review(self.fx, os.path.join(self.tmp.name, "scratch"), runner=fake_agent, results=None, day="2026-01-02")
+        first, second = play()["out"], play()["out"]
+        self.assertTrue(first.endswith("2026-01-02-review-blind"))
+        self.assertTrue(second.endswith("2026-01-02-review-blind-2"))
+
+    def test_the_plan_prices_a_review_where_there_is_something_to_review(self):
+        with mock.patch.object(fixtures, "FIXTURES_ROOT", self.root):
+            cells = bench.plan(kinds=["review"], role="tuning")
+        self.assertEqual([(c["kind"], c["tokens"]) for c in cells], [("review", bench.COST["review"])])
+
+
+class ChangedScopeTests(unittest.TestCase):
+    """`bench plan --changed`: only the runs that can tell what a branch changed."""
+
+    def scope(self, *paths):
+        with mock.patch.object(bench.progress, "changed_paths", return_value=set(paths)), \
+                mock.patch.object(bench.progress, "_git", return_value=(0, "")):
+            return bench.changed_scope("origin/main", root="/nowhere")
+
+    def test_a_base_that_is_not_a_commit_stops_the_plan(self):
+        with self.assertRaises(SystemExit) as stopped:
+            bench.changed_scope("origin/no-such-branch")
+        self.assertIn("is not a commit here", str(stopped.exception))
+
+    def test_a_skill_of_the_other_plugin_or_of_this_repository_is_named_as_uncovered(self):
+        scope = self.scope("plugins/ai-sdlc/skills/dev/SKILL.md", ".claude/skills/harness-stress/SKILL.md", "docs/skills-map/index.html")
+        self.assertEqual(scope["uncovered"], [".claude/skills/harness-stress", "plugins/ai-sdlc/skills/dev"])
+        self.assertEqual(scope["skills"], scope["uncovered"])
+
+    def test_a_changed_skill_names_the_kind_of_run_that_can_tell(self):
+        scope = self.scope("skills/harness-audit/SKILL.md", "skills/harness-review/SKILL.md", "docs/x.md")
+        self.assertEqual(scope["kinds"], ["audit", "review"])
+        self.assertEqual((scope["uncovered"], scope["cli"]), ([], False))
+
+    def test_a_skill_without_a_run_is_said_not_priced_in_silence(self):
+        scope = self.scope("skills/harness-coach/SKILL.md", "skills/harness-guide/references/map.md")
+        self.assertEqual((scope["kinds"], scope["uncovered"]), ([], ["skills/harness-coach", "skills/harness-guide"]))
+
+    def test_a_command_line_change_asks_for_no_blind_run(self):
+        scope = self.scope("cli/harnesslib/review.py", "plugins/ai-sdlc/cli/ai_sdlc.py")
+        self.assertEqual((scope["kinds"], scope["cli"]), ([], True))
+
+    def test_outside_a_repository_the_plan_stops(self):
+        with mock.patch.object(bench.progress, "changed_paths", return_value=None), self.assertRaises(SystemExit):
+            bench.changed_scope("origin/main", root="/nowhere")
+
+    def test_the_command_plays_nothing_when_nothing_can_tell(self):
+        out = io.StringIO()
+        with mock.patch.object(bench.progress, "changed_paths", return_value={"skills/harness-coach/SKILL.md", "cli/x.py"}), \
+                mock.patch.object(bench.progress, "_git", return_value=(0, "")), contextlib.redirect_stdout(out):
+            self.assertEqual(bench.main(["plan", "--changed"]), 0)
+        text = out.getvalue()
+        self.assertIn("0 agent run(s), about 0 tokens.", text)
+        self.assertIn("No blind run in this bench for: skills/harness-coach", text)
+        self.assertIn("A command line changed", text)
+        self.assertIn("Nothing to play", text)
+
+    def test_the_plan_puts_the_held_out_projects_last_and_the_cheapest_first(self):
+        cells = [{"fixture": "b", "role": "holdout", "kind": "review", "tokens": 1}, {"fixture": "a", "role": "tuning", "kind": "audit", "tokens": 9},
+                 {"fixture": "a", "role": "tuning", "kind": "review", "tokens": 5}]
+        out = io.StringIO()
+        with mock.patch.object(bench, "plan", return_value=cells), contextlib.redirect_stdout(out):
+            self.assertEqual(bench.main(["plan", "--role", "all", "--format", "json"]), 0)
+        self.assertEqual([(c["role"], c["tokens"]) for c in json.loads(out.getvalue())], [("tuning", 5), ("tuning", 9), ("holdout", 1)])
+
+
+class CostViewTests(unittest.TestCase):
+    """`bench cost`: what the recorded runs cost, with what the plan leaves out."""
+
+    def test_the_median_of_each_kind_is_read_from_the_recorded_runs(self):
+        with tempfile.TemporaryDirectory() as root:
+            for run, usage in {"2026-01-01-audit-blind": {"tokens": 100, "output_tokens": 20, "cache_read_tokens": 1000, "turns": 10},
+                               "2026-01-02-audit-blind-2": {"tokens": 300, "output_tokens": 40, "cache_read_tokens": 3000, "turns": 30},
+                               "2026-01-02-task-blind-bare": {"tokens": 50, "output_tokens": 10, "cache_read_tokens": 0, "turns": 5},
+                               "2026-01-03-step1-author": {"tokens": 7}, "2026-01-03-init-blind": {"tokens": 0}}.items():
+                write(root, f"demo/runs/{run}/usage.json", json.dumps(usage))
+            rows = {r["kind"]: r for r in bench.cost_view(root)}
+        self.assertEqual(sorted(rows), ["audit", "task"])
+        self.assertEqual((rows["audit"]["runs"], rows["audit"]["tokens"], rows["audit"]["cache_read_tokens"]), (2, 200, 2000))
+        self.assertEqual(rows["audit"]["weighted"], ((80 + 100 + 100) + (260 + 300 + 200)) // 2, "the median of each run's own sum")
+        text = bench.render_cost(list(rows.values()))
+        self.assertIn("| audit | 2 | 200 | 30 | 2,000 | 20 | 145,000 | 520 |", text)
+        self.assertIn("Cache reads are not in it", text)
+
+    def test_the_command_reads_this_repository_s_runs(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(bench.main(["cost"]), 0)
+        self.assertIn("| audit |", out.getvalue())
 
 
 class StepPlayTests(BenchCase):
