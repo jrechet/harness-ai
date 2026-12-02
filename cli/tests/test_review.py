@@ -122,11 +122,17 @@ class InventoryTests(ReviewCase):
         write(self.repo, "skills/tests/SKILL.md", "x\n")
         write(self.repo, ".claude/commands/test/run.md", "x\n")
         write(self.repo, "build/skills/copy/SKILL.md", "x\n")
+        write(self.repo, "skills/real/SKILL.md", "x\n")
+        write(self.repo, "skills/real/evals/fixtures/sample/AGENTS.md", "# a sample\n")
+        write(self.repo, "skills/real/tests/data/.claude/skills/inner/SKILL.md", "x\n")
+        write(self.repo, ".claude/worktrees/w/AGENTS.md", "# a copy\n")
         inv = review.inventory(self.repo)
+        self.assertEqual(inv["kinds"]["instructions"], [], "a sample project under a skill, or a worktree, is not the setup")
         self.assertEqual([e["path"] for e in inv["kinds"]["skills"]],
-                         [f".claude/skills/{n}/SKILL.md" for n in ("build", "dist", "evals", "test")] + ["skills/tests/SKILL.md"])
+                         [f".claude/skills/{n}/SKILL.md" for n in ("build", "dist", "evals", "test")]
+                         + ["skills/real/SKILL.md", "skills/tests/SKILL.md"])
         self.assertEqual([e["path"] for e in inv["kinds"]["commands"]], [".claude/commands/test/run.md"])
-        self.assertEqual(inv["skipped"], ["build"])
+        self.assertEqual(inv["skipped"], [".claude/worktrees", "build", "skills/real/evals", "skills/real/tests"])
 
     def test_a_linked_instruction_file_is_listed_and_counted_once(self):
         write(self.repo, "AGENTS.md", "one\ntwo\n")
@@ -134,6 +140,9 @@ class InventoryTests(ReviewCase):
         inv = review.inventory(self.repo)
         self.assertEqual(len(inv["kinds"]["instructions"]), 2)
         self.assertEqual(inv["always_read"]["instruction_lines"], 2)
+        text = "\n".join(review.render_inventory(inv))
+        self.assertIn("| instruction files | 2 | 2 |", text)
+        self.assertIn("`CLAUDE.md` (a link to another file, counted once)", text)
 
     def test_a_settings_file_without_hooks_is_not_a_hook(self):
         write(self.repo, ".claude/settings.json", json.dumps({"permissions": {}}))
@@ -169,6 +178,7 @@ class MeasuredFindingsTests(ReviewCase):
         self.assertEqual([(f["id"], f["check"]) for f in found], [("1.P1.a", "L1.source"), ("3.P1.a", "L3.ci")])
         text = review.render(data)
         self.assertEqual(text.count(review.NOT_MEASURABLE[1:]), 3)
+        self.assertIn("[measured: check L3.ci]\n  - fix: set up a minimal CI that runs the project's checks\nThe other checks of this level: nothing", text)
         self.assertIn("### Level 1 — Framed: not there at all (0 of 5)", text)
 
     def test_every_check_of_the_ladder_has_a_priority(self):

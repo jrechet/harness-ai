@@ -45,9 +45,10 @@ DANGLING_PLAIN = {"contract": "a delegated task is named but its procedure file 
                   "guard": "a rule says it is enforced by a file that does not exist",
                   "job": "a rule says it is enforced by a CI job that no workflow defines"}
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "vendor", "dist", "build", "target",
-             "fixtures", "testdata", "runs", ".harness", "tests", "test", "__tests__", "evals"}
-# Inside one of these, a folder named `build` or `test` is a skill or a command of that name, not an output.
-ARTIFACT_HOMES = {"skills", "agents", "agent", "commands", "command", "rules", ".claude", ".cursor", ".agents", ".opencode", ".gemini"}
+             "fixtures", "testdata", "runs", ".harness", "tests", "test", "__tests__", "evals", "worktrees"}
+# Directly inside one of these, a folder named `build` or `test` is a skill or a command of that name, not
+# an output. One level only: a sample project kept deeper, under a skill's own `evals/` or `tests/`, is skipped.
+ARTIFACT_HOMES = {"skills", "agents", "agent", "commands", "command", "rules"}
 DOC_DIRS = {"docs", "doc", "docs-site", "website"}     # a page about an agent is not an agent
 NOT_AN_ARTIFACT = {"readme.md", "changelog.md", "license.md", "contributing.md", "code_of_conduct.md", "security.md"}
 CODE_SUFFIXES = (".py", ".sh", ".js", ".mjs", ".cjs", ".ts", ".rb", ".go", ".ps1")
@@ -188,7 +189,7 @@ def inventory(repo: str) -> dict[str, Any]:
     seen, truncated = 0, False
     for root, dirs, files in os.walk(repo):
         rel_root = os.path.relpath(root, repo).replace(os.sep, "/")
-        at_home = bool(ARTIFACT_HOMES & set(rel_root.split("/")))
+        at_home = os.path.basename(root) in ARTIFACT_HOMES
         leave = {".git", "__pycache__", "node_modules", ".venv"} if at_home else SKIP_DIRS
         for d in sorted(dirs):
             if d in leave and d not in (".git", "__pycache__", ".harness"):
@@ -449,7 +450,7 @@ def render_inventory(inv: dict[str, Any], show_all: bool = False) -> list[str]:
         if not entries:
             continue
         top = max(entries, key=lambda e: e["lines"])
-        out.append(f"| {label} | {len(entries)} | {_thousands(sum(e['lines'] for e in entries))} "
+        out.append(f"| {label} | {len(entries)} | {_thousands(sum(e['lines'] for e in entries if not e.get('link')))} "
                    f"| `{top['path']}` ({top['lines']}) | {what} |")
     if not any(inv["kinds"].values()):
         out = ["## What is there", "", "No instruction file, skill, agent, command, hook, MCP file or CI workflow was found."]
@@ -484,7 +485,8 @@ def render_inventory(inv: dict[str, Any], show_all: bool = False) -> list[str]:
             name = f"{e['name']} — " if e.get("name") else ""
             folder = f"; its folder: {e['files']} file(s), {_thousands(e['prose_lines'])} lines of prose, {e['scripts']} script(s)" \
                 if e.get("files", 1) > 1 else ""
-            out.append(f"- {name}`{e['path']}` ({e['lines']} lines{', too large to read' if e.get('too_large') else ''}{folder})"
+            size = "a link to another file, counted once" if e.get("link") else f"{e['lines']} lines"
+            out.append(f"- {name}`{e['path']}` ({size}{', too large to read' if e.get('too_large') else ''}{folder})"
                        + (f": {said}" if said else ""))
         if len(shown) < len(entries):
             out.append(f"- … and {len(entries) - len(shown)} more: `--all` lists them")
@@ -515,8 +517,10 @@ def render(review: dict[str, Any], level: int | None = None, show_all: bool = Fa
         detailed = level is not None or lvl.get("passed", lvl["held"]) > 0 or lvl["level"] == lowest_open or has_read
         out += ["", f"### Level {lvl['level']} — {lvl['name']}: {_state_of(lvl)}"]
         if not lvl.get("measurable", True) and not has_read:
-            out.append(NOT_MEASURABLE[0].upper() + NOT_MEASURABLE[1:] + "."
-                       + "".join(f"\n{line}" for f in lvl["findings"] for line in _finding_lines(f)))
+            for f in lvl["findings"]:
+                out += _finding_lines(f)
+            said = NOT_MEASURABLE if not lvl["findings"] else "the other checks of this level: " + NOT_MEASURABLE
+            out.append(said[0].upper() + said[1:] + ".")
             continue
         if not lvl["findings"] and not lvl["waiting"]:
             out.append("Nothing to fix here.")
