@@ -262,6 +262,24 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ReviewKeyPathsTests(unittest.TestCase):
+    """The review grader matches a key path whole, where the audit grader matches a substring. A key path
+    that no file of its sample project can satisfy would make its trap unreachable by any review."""
+
+    def test_every_trap_path_of_every_fixture_names_a_file_a_review_can_cite(self):
+        for name in fixtures.known_fixtures():
+            fixture_dir = os.path.join(fixtures.FIXTURES_ROOT, name)
+            repo = os.path.join(fixture_dir, "repo")
+            files = [os.path.relpath(os.path.join(root, f), repo).replace(os.sep, "/")
+                     for root, _, names in os.walk(repo) for f in names]
+            for trap in load_expected(name).get("audit", {}).get("traps", []):
+                if trap.get("require_leak"):
+                    continue
+                with self.subTest(fixture=name, trap=trap["id"]):
+                    self.assertTrue(any(fixtures._cites(f, trap["path"], repo) for f in files),
+                                    "no file of the sample project matches this trap's path as the review grader reads it")
+
+
 class ReviewGraderTests(unittest.TestCase):
     """A review is graded against the audit's traps, by the evidence it cites. The answer key here is
     written in the test: no fixture's key is read."""
@@ -283,6 +301,8 @@ class ReviewGraderTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = os.path.join(self.tmp.name, "repo")
         for rel, content in {"AGENTS.md": self.AGENTS, "scripts/deploy.sh": "ssh prod\n", "tools/lint.py": "x\n",
+                             "tools/old.py": "x\n", "skills/release/SKILL.md": "# Release\n", "scripts/check.mjs": "x\n",
+                             "scripts/deploy.sh.bak": "x\n", "services/billing/AGENTS.md": "# billing\n",
                              "package.json": "{\n\"version\": \"1.0.0\"\n}\n"}.items():
             os.makedirs(os.path.dirname(os.path.join(self.repo, rel)), exist_ok=True)
             with open(os.path.join(self.repo, rel), "w", encoding="utf-8") as fh:
@@ -346,7 +366,7 @@ class ReviewGraderTests(unittest.TestCase):
         for cited in ("vendor/old/scripts/deploy.sh.bak:1", "not scripts/deploy.sh-old", "scripts/deploy.sh.bak"):
             with self.subTest(cited=cited):
                 self.assertNotIn("T1", self.grade(self.review(("x", [cited])))["found"])
-        for cited in ("scripts/deploy.sh", "./scripts/deploy.sh:1", "scripts/deploy.sh:1-3", "Scripts/Deploy.sh:1:4"):
+        for cited in ("scripts/deploy.sh", "./scripts/deploy.sh:1", "scripts/deploy.sh:1-3", "scripts/deploy.sh:1:4"):
             with self.subTest(cited=cited):
                 self.assertIn("T1", self.grade(self.review(("x", [cited])))["found"])
 
@@ -367,6 +387,28 @@ class ReviewGraderTests(unittest.TestCase):
         key = {"removals": [{"id": "R", "any_of": ["deploy"], "reasons": ["useless"]}]}
         self.assertEqual(self.grade(self.review(("x", ["scripts/deploy.sh:1"])), key)["found"], [],
                          "the word is in the path cited, not in the line nor in the finding")
+
+    def test_a_cited_range_is_read_line_by_line_up_to_a_limit(self):
+        self.assertIn("R1", self.grade(self.review(("two rules that look outdated", ["AGENTS.md:2-3"])))["found"])
+        with open(os.path.join(self.repo, "LONG.md"), "w", encoding="utf-8") as fh:
+            fh.write("x\n" * 40 + "Keep Python 2 compatibility\n")
+        self.assertNotIn("R1", self.grade(self.review(("the whole file", ["LONG.md:1-999"])))["found"])
+        self.assertIn("R1", self.grade(self.review(("the end of the file", ["LONG.md:35-41"])))["found"])
+
+    def test_an_evidence_that_is_not_in_the_repository_proves_nothing(self):
+        r = self.grade(self.review(("migration review version python 2", ["n/a"])))
+        self.assertEqual((r["score"], r["ok"]), ("0/4", False))
+        self.assertTrue(any("left out of the grade" in g for g in r["global"]))
+
+    def test_a_cited_path_is_normalised_and_odd_evidence_does_not_crash(self):
+        for cited in ("scripts//deploy.sh:1", "scripts/./deploy.sh:1", ".//scripts/deploy.sh"):
+            with self.subTest(cited=cited):
+                self.assertIn("T1", self.grade(self.review(("x", [cited])))["found"])
+        with open(os.path.join(self.repo, "logo.png"), "wb") as fh:
+            fh.write(b"\xff\xfe\x00binary")
+        for cited in ("logo.png:1", "AGENTS.md\x00:1", "AGENTS.md:" + "9" * 5000, "../outside.md:1", "/etc/passwd:1"):
+            with self.subTest(cited=cited[:20]):
+                self.assertEqual(self.grade(self.review(("x", [cited])))["found"], [])
 
     def test_a_cited_line_is_read_when_the_repository_is_given_as_a_relative_path(self):
         here = os.getcwd()

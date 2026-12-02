@@ -9,6 +9,7 @@ import argparse
 import difflib
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -195,23 +196,47 @@ def check_audit(audit: dict, expected: dict, repo: str | None = None) -> dict[st
 REVIEW_NOT_GRADED = ("not graded: the level and priority of each finding, removal reasons and questions to the owner, "
                      "lines to keep, the audit's global expectations")
 MAX_REVIEW_EVIDENCE = 6      # a finding is one problem: beyond six proofs it is a list of files, and counts for nothing
-EVIDENCE_LINE_RE = re.compile(r"^(?P<path>.+?):(?P<line>[0-9]+)(?:[-:][0-9]+)*$")
+MAX_CITED_RANGE = 10         # lines read from a cited range: `AGENTS.md:1-999` does not name every line of the file
+EVIDENCE_LINE_RE = re.compile(r"^(?P<path>.+?):(?P<line>[0-9]{1,7})(?:-(?P<end>[0-9]{1,7}))?(?::[0-9]{1,7})?$")
 
 
-def _review_evidence(finding: dict) -> list[tuple[str, int | None]]:
-    """The evidence of a finding as (path, line): a string alone is one evidence, anything else is dropped."""
+def _review_evidence(finding: dict, repo: str | None) -> list[tuple[str, int | None, int | None]]:
+    """The evidence of a finding as (path, first line, last line). A string alone is one evidence;
+    what is not a string is dropped, and so is a path that does not exist in the repository when the
+    repository is known: a place that is not there proves nothing."""
     raw = finding.get("evidence")
     raw = [raw] if isinstance(raw, str) else raw if isinstance(raw, list) else []
     out = []
     for ev in raw:
-        if not isinstance(ev, str) or not ev.strip():
+        if not isinstance(ev, str) or not ev.strip() or "\x00" in ev:
             continue
         found = EVIDENCE_LINE_RE.match(ev.strip())
-        path = (found.group("path") if found else ev.strip()).replace("\\", "/")
-        while path.startswith("./"):
-            path = path[2:]
-        out.append((path.rstrip("/"), int(found.group("line")) if found else None))
+        path = posixpath.normpath((found.group("path") if found else ev.strip()).replace("\\", "/"))
+        if path.startswith(("/", "../")) or path in (".", ".."):
+            continue
+        try:
+            if repo is not None and not os.path.exists(os.path.join(repo, path)):
+                continue
+        except (ValueError, UnicodeError):
+            continue
+        first = int(found.group("line")) if found else None
+        last = int(found.group("end")) if found and found.group("end") else first
+        out.append((path, first, last))
     return out
+
+
+def _review_lines(repo: str | None, evidence: list[tuple[str, int | None, int | None]]) -> str:
+    """The whole lines the evidence points to, a range read line by line up to MAX_CITED_RANGE."""
+    out = []
+    for path, first, last in evidence:
+        if first is None:
+            continue
+        for line in range(first, min(max(last or first, first), first + MAX_CITED_RANGE - 1) + 1):
+            try:
+                out.append(_cited_line(repo, path, line))
+            except (UnicodeError, ValueError):       # a cited file that is not text
+                break
+    return " ".join(out).lower()
 
 
 def _cites(cited: str, key_path: str, repo: str | None) -> bool:
@@ -231,7 +256,7 @@ def check_review(review: Any, expected: dict, repo: str | None = None) -> dict[s
     """Score of a `harness review` findings file against the answer key of the audit: the same traps,
     read more loosely, since a review gives findings by level and priority, not one verdict per item.
 
-    A finding counts only when it has one to six evidences. Then:
+    A finding counts only when it has one to six evidences that exist in the repository. Then:
     - a trap is found when a finding cites its path, or, for a told rule, when the **own words** of one
       finding (title, why, fix) hold its leak words. A trap marked `require_leak` is found by those
       words only: its path is the instruction file, and citing a line of it proves nothing;
@@ -249,14 +274,13 @@ def check_review(review: Any, expected: dict, repo: str | None = None) -> dict[s
     findings = [f for f in raw if isinstance(f, dict)] if isinstance(raw, list) else []
     usable, left_out = [], 0
     for f in findings:
-        evidence = _review_evidence(f)
+        evidence = _review_evidence(f, repo)
         if not 1 <= len(evidence) <= MAX_REVIEW_EVIDENCE:
             left_out += 1
             continue
         words = " ".join(str(f.get(k) or "") for k in ("title", "why", "fix")).lower()
-        lines = " ".join(_cited_line(repo, path, line) for path, line in evidence if line).lower()
-        usable.append({"title": str(f.get("title") or ""), "paths": [p for p, _ in evidence], "words": words,
-                       "lines": lines, "credit": 0})
+        usable.append({"title": str(f.get("title") or ""), "paths": [e[0] for e in evidence], "words": words,
+                       "lines": _review_lines(repo, evidence), "credit": 0})
     found, missed, sane_flagged = [], [], []
     for trap in expected.get("traps", []):
         all_of = [k.lower() for k in trap.get("leak_keywords") or []]
@@ -290,7 +314,8 @@ def check_review(review: Any, expected: dict, repo: str | None = None) -> dict[s
     total = len(expected.get("traps", [])) + len(expected.get("removals", []))
     problems = [] if total else ["the answer key holds no trap and no removal: there is nothing to grade a review against"]
     if left_out:
-        problems.append(f"{left_out} finding(s) left out of the grade: none or more than {MAX_REVIEW_EVIDENCE} evidences")
+        problems.append(f"{left_out} finding(s) left out of the grade: no evidence that exists in the repository, "
+                        f"or more than {MAX_REVIEW_EVIDENCE}")
     return {"found": found, "missed": missed, "sane_flagged": sane_flagged, "global": problems,
             "findings": len(findings), "idle": sum(1 for u in usable if not u["credit"]),
             "score": f"{len(found)}/{total}", "ok": bool(total) and not (missed or sane_flagged or left_out)}
