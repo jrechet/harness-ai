@@ -124,7 +124,7 @@ def _steps(state: dict[str, Any]) -> list[dict[str, Any]]:
             if maturity.holds(check):
                 continue
             follows = bool(check.get("follows"))
-            missing, action = (NOT_MEASURED, maturity.WITH_FILE) if follows else maturity.CHECK_PLAIN[check["id"]]
+            missing, action = (NOT_MEASURED, maturity.WITH_FILE) if follows else maturity._plain(state, check)
             touch = None if follows else TOUCHES.get(check["id"])
             out.append({"level": level["level"], "missing": missing, "action": action, "waits": bool(check.get("waits")),
                         "follows": follows,

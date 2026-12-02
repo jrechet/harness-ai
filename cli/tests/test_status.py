@@ -696,6 +696,35 @@ class MapTests(TempRepo):
         self.assertNotRegex(m, r"\bL\d\.|\bS\d\b|harvest")           # plain words, as everywhere on the map
         self.assertEqual(s["waiting"], ["L2.signal"])                    # the measure and the state do not move
 
+    AUDIT_WITH_A_LEAK = {"audit": {"date": "2026-01-02", "cut_the_agent_test": {"passed": False, "leaked_steps": 1}},
+                         "elements": [{"id": "x", "path": "AGENTS.md", "verdict": "PUSH_DOWN", "priority": "P1"}],
+                         "process_leaks": [{"rule": "r"}]}
+
+    def plain_words(self, s):
+        return {c["id"]: maturity._plain(s, c) for l in s["levels"] for c in l["checks"] if not c["passed"]}
+
+    def test_a_repository_nobody_audited_is_not_said_to_leak(self):
+        # No .harness/audit.json: the two checks that read an audit fail, and nothing is known (2026-12-02).
+        write(self.repo, "AGENTS.md", AGENTS_LEVEL2)
+        s = self.state()
+        said = self.plain_words(s)
+        self.assertEqual(said["L3.audit"], maturity.NEVER_AUDITED["L3.audit"])
+        self.assertEqual(said["L4.cut_the_agent"], maturity.NEVER_AUDITED["L4.cut_the_agent"])
+        checks = {c["id"]: c for l in s["levels"] for c in l["checks"]}
+        self.assertFalse(checks["L4.cut_the_agent"]["passed"])            # the measure does not move
+        self.assertEqual(checks["L4.cut_the_agent"]["next_action"], maturity.NEVER_AUDITED_ACTION)
+        self.assertNotIn("exist only in prompts", json.dumps(s))
+
+    def test_an_audit_that_found_a_step_only_in_a_prompt_is_said_as_before(self):
+        write(self.repo, "AGENTS.md", AGENTS_LEVEL2)
+        write(self.repo, ".harness/audit.json", json.dumps(self.AUDIT_WITH_A_LEAK))
+        s = self.state()
+        said = self.plain_words(s)
+        self.assertEqual(said["L3.audit"], maturity.CHECK_PLAIN["L3.audit"])
+        self.assertEqual(said["L4.cut_the_agent"], maturity.CHECK_PLAIN["L4.cut_the_agent"])
+        checks = {c["id"]: c for l in s["levels"] for c in l["checks"]}
+        self.assertIn("exist only in prompts", checks["L4.cut_the_agent"]["next_action"])
+
     def test_never_harvested_step_comes_after_what_the_file_still_lacks(self):
         write(self.repo, "AGENTS.md", AGENTS_LEVEL1)
         m = maturity.render_map(self.state())

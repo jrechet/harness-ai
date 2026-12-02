@@ -47,6 +47,19 @@ NEVER_HARVESTED = ("nobody has looked yet for a review remark or a fixed agent c
                    "collect once what recent reviews taught, to see whether a rule comes out of it")
 
 
+# Two checks read the last audit, and fail the same way when an audit found something and when no audit
+# ever ran. In the second case nothing is known: saying "some mandatory steps exist only in prompts" of a
+# repository nobody looked at states a finding that was never made. The measure does not move; the
+# words do, as for the signal above (2026-12-02).
+NEVER_AUDITED = {
+    "L3.audit": ("no full audit of the setup has been run yet",
+                 "run a full audit of the setup, for one verdict per file"),
+    "L4.cut_the_agent": ("nobody has checked yet whether the process still runs when the agent is cut",
+                         "run a full audit: its \"cut the agent\" test walks the process and notes each step that lives only in a prompt"),
+}
+NEVER_AUDITED_ACTION = "Run harness-audit: its \"cut the agent\" test says whether a step lives only in a prompt."
+
+
 # A check the owner may not set aside: without an instruction file there is nothing to measure.
 NOT_IGNORABLE = {FOLLOWS_SOURCE}
 # Who wrote the choice is not known: an agent or a hand edit writes the file like the owner does.
@@ -170,7 +183,7 @@ def level4(f: dict) -> list[Check]:
                "Each after-the-fact correction on an agent PR is a missing rule or guardrail: handle them."),
         _check("L4.cut_the_agent", "The audit's \"cut the agent\" test passes",
                bool(a and a["cut_the_agent_passed"]), a["cut_the_agent_passed"] if a else None,
-               "Move into scripts or CI the steps that exist only in prompts."),
+               "Move into scripts or CI the steps that exist only in prompts." if a else NEVER_AUDITED_ACTION),
     ]
 
 
@@ -413,9 +426,16 @@ def _never_harvested(state: dict, check: Check) -> bool:
     return check["id"] == SIGNAL and not check["passed"] and not (state.get("facts") or {}).get("harvest")
 
 
+def _never_audited(state: dict, check: Check) -> bool:
+    """The check reads the last audit, fails, and no audit was ever counted: nobody has looked yet."""
+    return check["id"] in NEVER_AUDITED and not check["passed"] and not (state.get("facts") or {}).get("audit")
+
+
 def _plain(state: dict, check: Check) -> tuple[str, str]:
     """What is missing and the step that fixes it, in the map's words, for a failing check."""
-    return NEVER_HARVESTED if _never_harvested(state, check) else CHECK_PLAIN[check["id"]]
+    if _never_harvested(state, check):
+        return NEVER_HARVESTED
+    return NEVER_AUDITED[check["id"]] if _never_audited(state, check) else CHECK_PLAIN[check["id"]]
 
 
 def _first_doable(state: dict) -> tuple[int, Check] | None:
