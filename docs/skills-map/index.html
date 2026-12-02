@@ -219,12 +219,12 @@ section.block { padding-block: 40px 8px; border-top: 1px solid var(--rule); marg
 .node.is-visited::after { content: "✓"; position: absolute; top: -8px; right: -8px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 11px; display: grid; place-items: center; }
 
 @media (min-width: 720px) {
-  .zone.repo .zgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "init step harvest" "medals audit design" "guide coach game"; column-gap: 36px; row-gap: 58px; align-content: space-evenly; height: 100%; }
+  .zone.repo .zgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "init step harvest" "medals audit design" "guide coach game" "look . ."; column-gap: 36px; row-gap: 58px; align-content: space-evenly; height: 100%; }
   .zone.flow .zgrid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "why" "fmap" "place"; row-gap: 40px; }
   .zone.sdlc .zgrid { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-areas: "ticket dev qa secu review" "guard run prod ship ci"; column-gap: 30px; row-gap: 58px; }
   .zone.repo { grid-template-rows: auto 1fr; }
   [data-id="init"] { grid-area: init; } [data-id="step"] { grid-area: step; } [data-id="harvest"] { grid-area: harvest; }
-  [data-id="medals"] { grid-area: medals; } [data-id="guide"] { grid-area: guide; } [data-id="coach"] { grid-area: coach; } [data-id="game"] { grid-area: game; } [data-id="audit"] { grid-area: audit; } [data-id="design"] { grid-area: design; }
+  [data-id="medals"] { grid-area: medals; } [data-id="guide"] { grid-area: guide; } [data-id="coach"] { grid-area: coach; } [data-id="look"] { grid-area: look; } [data-id="game"] { grid-area: game; } [data-id="audit"] { grid-area: audit; } [data-id="design"] { grid-area: design; }
   [data-id="why"] { grid-area: why; } [data-id="fmap"] { grid-area: fmap; } [data-id="place"] { grid-area: place; }
   [data-id="ticket"] { grid-area: ticket; } [data-id="dev"] { grid-area: dev; } [data-id="qa"] { grid-area: qa; } [data-id="secu"] { grid-area: secu; } [data-id="review"] { grid-area: review; }
   [data-id="guard"] { grid-area: guard; } [data-id="run"] { grid-area: run; } [data-id="prod"] { grid-area: prod; } [data-id="ship"] { grid-area: ship; } [data-id="ci"] { grid-area: ci; }
@@ -334,7 +334,7 @@ footer.end { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--ru
     </div>
     <div class="facts">
       <span><b>2</b> plugins</span>
-      <span><b>19</b> shipped skills</span>
+      <span><b>20</b> shipped skills</span>
       <span><b>1</b> internal skill</span>
       <span><b>5</b> levels, from 0 to 4</span>
       <span><b>2</b> CLIs on the Python standard library</span>
@@ -472,7 +472,7 @@ footer.end { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--ru
   </section>
 
   <footer class="end">
-    Built from the README, the 20 SKILL.md files and <code>docs/maturity.md</code>, state of 25 November 2026. The README and <code>docs/capabilities.md</code> stay the reference for what each skill can do; <code>cli/tests/test_skills_map.py</code> fails when a skill is added or removed without this page.
+    Built from the README, the 21 SKILL.md files and <code>docs/maturity.md</code>, state of 25 November 2026. The README and <code>docs/capabilities.md</code> stay the reference for what each skill can do; <code>cli/tests/test_skills_map.py</code> fails when a skill is added or removed without this page.
   </footer>
 </div>
 
@@ -564,6 +564,17 @@ footer.end { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--ru
       never: "Changes nothing. Never names a skill or a command that is not in its map: a test holds the map to what ships.",
       cli: ["harness status <repo> --map --no-write"],
       state: "measured", stateText: "Measured once: 20 questions of 20 routed, 16 of 20 with the descriptions alone" },
+
+    { id: "look", fam: "repo", name: "harness-review", invoke: "/harness-ai:harness-review",
+      short: "A quick review: what is there, what is wrong",
+      title: "The short way in, with no level to aim for",
+      goal: "Lists by code what a repository's AI setup holds, says what it does and what it does not do, then what is wrong level by level, each finding P1, P2 or P3 with a path and a line as proof. Fixes only what you then name.",
+      when: ["just review my setup", "tell me what is wrong", "help me understand this framework", "what is critical here", "fix the P1 of level 2"],
+      does: ["Has harness review --inventory list every instruction file, skill, agent, command, hook and workflow, with its size.", "Reads what decides, files each thing that is wrong under a level with a priority, and has the command check every evidence.", "Answers on one screen and stops; on \"fix the P1 of level 2\", fixes those findings and nothing next to them."],
+      produces: "One screen: what the setup is, what it does not do, what holds, and the findings by level with a handle each (2.P1.a).",
+      never: "Writes nothing in the repository, asks for no target level, and never fixes what was not named.",
+      cli: ["harness review --inventory <repo>", "harness review <repo> --findings <file>", "harness review <repo> --level 2 --priority P1"],
+      state: "measured", stateText: "Measured three times on each of two projects: 3 of 3 on the held-out one, one compliant draw of three on the other" },
 
     { id: "coach", fam: "repo", name: "harness-coach", invoke: "/harness-ai:harness-coach",
       short: "Review one skill, explain what is weak",
@@ -739,6 +750,7 @@ footer.end { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--ru
     ["medals", "step", "to take the step", {}],
     ["design", "audit", "for the whole harness", {}],
     ["coach", "design", "to put it right, on your yes", {}],
+    ["look", "audit", "one verdict per file, written", {}],
     ["game", "init", "no AGENTS.md yet", {}],
     ["why", "fmap", "verdict: ticket state and CI are enough", {}],
     ["fmap", "place", "place the steps", {}],
@@ -820,7 +832,7 @@ footer.end { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--ru
   };
 
   var WANTS = {
-    repo: [["to start with an agent on a repository, or clean up my AGENTS.md", "init"], ["to know where I stand and take the next step", "step"], ["to turn review remarks into rules", "harvest"], ["to clean up: what is misplaced, what no longer serves", "audit"], ["to have one skill reviewed and explained, without levels", "coach"], ["to create a skill, an agent or a rule in the right place", "design"], ["to see our level as a medal, and why", "medals"], ["to know which skill or command fits, or whether I need one at all", "guide"], ["to make a video game with an agent: the development loop, sized to the game", "game"]],
+    repo: [["to start with an agent on a repository, or clean up my AGENTS.md", "init"], ["to know where I stand and take the next step", "step"], ["to turn review remarks into rules", "harvest"], ["to get a quick review: what is there, what is wrong, most serious first", "look"], ["to clean up: what is misplaced, what no longer serves", "audit"], ["to have one skill reviewed and explained, without levels", "coach"], ["to create a skill, an agent or a rule in the right place", "design"], ["to see our level as a medal, and why", "medals"], ["to know which skill or command fits, or whether I need one at all", "guide"], ["to make a video game with an agent: the development loop, sized to the game", "game"]],
     flow: [["to know whether we need LangGraph, Temporal, an engine or Rust", "why"], ["to write down our path from ticket to production", "fmap"], ["to know where each step of that path should live", "place"]],
     sdlc: [["to know whether a ticket is ready", "ticket"], ["to have a ticket developed up to the PR", "dev"], ["to write the tests that come from the criteria", "qa"], ["to check a change from the security angle", "secu"], ["to have a PR reviewed", "review"], ["to prepare a delivery", "ship"], ["to investigate an incident", "run"]]
   };
