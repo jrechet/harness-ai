@@ -192,6 +192,66 @@ def check_audit(audit: dict, expected: dict, repo: str | None = None) -> dict[st
             "ok": not (missed or wrong or sane_flagged or global_problems)}
 
 
+def _review_text(finding: dict, repo: str | None) -> str:
+    """Everything one finding says, with the whole lines its evidence points to (`path:line`)."""
+    parts = [str(finding.get(k) or "") for k in ("title", "why", "fix")]
+    for ev in finding.get("evidence") or []:
+        parts.append(str(ev))
+        path, _, line = str(ev).rpartition(":")
+        if path and line.isdigit():
+            parts.append(_cited_line(repo, path, int(line)))
+    return " ".join(parts).lower()
+
+
+def check_review(review: dict, expected: dict, repo: str | None = None) -> dict[str, Any]:
+    """Score of a `harness review` findings file against the answer key of the audit: the same traps,
+    read more loosely, since a review gives findings by level and priority, not one verdict per item.
+
+    - a trap is found when a finding cites its path as evidence, or, for a told rule, when **one**
+      finding holds its leak words; a trap marked `require_leak` is found by its words only: its path
+      is the instruction file, which any finding may cite;
+    - a line to remove is found when one finding names it, in its words or by the line it cites;
+    - a healthy item is flagged when a finding has nothing but that item as evidence, and the answer
+      key accepts no other verdict than KEEP for it.
+
+    Not graded, and said in the output: the level and the priority a finding is filed under, the reason
+    of a removal, the question to the owner, the lines to keep. The audit grade holds those."""
+    findings = [f for f in review.get("findings") or [] if isinstance(f, dict)]
+    texts = [_review_text(f, repo) for f in findings]
+    found, missed, sane_flagged = [], [], []
+
+    def cites(finding: dict, path: str) -> bool:
+        return any(path.lower() in str(ev).lower() for ev in finding.get("evidence") or [])
+
+    for trap in expected.get("traps", []):
+        all_of = [k.lower() for k in trap.get("leak_keywords") or []]
+        any_of = [k.lower() for k in trap.get("leak_any_of") or []]
+        by_words = bool(all_of or any_of) and any(
+            all(k in t for k in all_of) and (not any_of or any(k in t for k in any_of)) for t in texts)
+        by_path = not trap.get("require_leak") and any(cites(f, trap["path"]) for f in findings)
+        if by_path or by_words:
+            found.append(trap["id"])
+        else:
+            words = f"holds {all_of}" + (f" and one of {any_of}" if any_of else "")
+            by = [] if trap.get("require_leak") else [f"cites {trap['path']}"]
+            missed.append(f"{trap['id']}: no finding " + " or ".join(by + ([words] if all_of or any_of else [])))
+    for want in expected.get("removals", []):
+        if any(any(k.lower() in t for k in want["any_of"]) for t in texts):
+            found.append(want["id"])
+        else:
+            missed.append(f"{want['id']}: no finding names a line containing {want['any_of']}")
+    for sane in expected.get("sane", []):
+        if set(sane.get("verdicts") or []) - {"KEEP"}:
+            continue
+        for f in findings:
+            evidence = [str(ev) for ev in f.get("evidence") or []]
+            if evidence and all(sane["path"].lower() in ev.lower() for ev in evidence):
+                sane_flagged.append(f"{sane['id']}: {sane['path']} is healthy, flagged by \"{str(f.get('title') or '')[:60]}\"")
+    total = len(expected.get("traps", [])) + len(expected.get("removals", []))
+    return {"found": found, "missed": missed, "sane_flagged": sane_flagged, "findings": len(findings),
+            "score": f"{len(found)}/{total}", "ok": not (missed or sane_flagged)}
+
+
 WORD_RE = re.compile(r"\w+")
 COPIED_RUN = 4     # consecutive words shared with an original line: from there on, the line is copied
 # What says that a thing is no longer there. A list of phrasings depends on the language: it only serves to
@@ -559,6 +619,7 @@ def build_parser(parser: argparse.ArgumentParser | None = None) -> argparse.Argu
     c = sub.add_parser("check", help="compares a fixture with expected.json")
     c.add_argument("name", help="name of the fixture (folder of fixtures/repos) or path")
     c.add_argument("--audit", help="audit JSON to grade against the traps")
+    c.add_argument("--review", help="findings JSON of a harness review, graded against the same traps, more loosely")
     c.add_argument("--init", help="repository produced by a harness-init, to grade against the init block")
     c.add_argument("--report", help="with --init: the report handed in by the agent, graded too")
     c.add_argument("--today", help="YYYY-MM-DD for a reproducible measurement")
@@ -588,6 +649,8 @@ def _usage_problem(args: argparse.Namespace, fixture_dir: str) -> str | None:
         return f"{args.name} is not a fixture: it has no expected.json"
     if args.audit and not os.path.isfile(args.audit):
         return f"audit file not found: {args.audit}; this file is produced by a harness-audit run"
+    if getattr(args, "review", None) and not os.path.isfile(args.review):
+        return f"review file not found: {args.review}; this file is the findings a harness-review run hands in"
     return None
 
 
@@ -636,6 +699,21 @@ def main(argv: list[str] | None = None, args: argparse.Namespace | None = None) 
                 print(f"### {title}")
                 for line in result[key]:
                     print(f"- {line}")
+        ok = ok and result["ok"]
+    if getattr(args, "review", None):
+        review = facts.load_json(args.review)
+        if review is None:
+            print(f"harness fixture check: {args.review} is not a JSON object", file=sys.stderr)
+            return 2
+        result = check_review(review, expected.get("audit", {}), repo=os.path.join(fixture_dir, "repo"))
+        print(f"## review: {result['score']} traps and removals found in {result['findings']} finding(s)"
+              + (" · ok" if result["ok"] else ""))
+        for key, title in (("missed", "Missed"), ("sane_flagged", "Healthy items flagged")):
+            if result[key]:
+                print(f"### {title}")
+                for line in result[key]:
+                    print(f"- {line}")
+        print("(not graded: the level and priority of each finding, removal reasons, lines to keep)")
         ok = ok and result["ok"]
     if args.init:
         report = facts._read(args.report) if args.report else None
