@@ -4,6 +4,7 @@
   harness status [repo]              maturity state, writes .harness/state.json
   harness target <level> [repo]      declares the target level: beyond it, status proposes nothing
   harness rules [repo]               the rules, their date, their guardrail, their justification
+  harness review [repo]              what is there and what is wrong, level by level, each finding P1 to P3; writes nothing
   harness harvest github --repo …    GitHub evidence for harness-harvest
   harness harvest check <file>       a harvest file has what `status` needs to count it
   harness audit check <file>         an audit file has what `status` needs to count it
@@ -34,7 +35,7 @@ if sys.version_info < (3, 10):  # before any import: the rest of the CLI does no
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from harnesslib import bench, commands, fixtures, flow, fresh, game, github, ignore, keys, medals, place, progress, report, rules, serve, session, shape, status  # noqa: E402
+from harnesslib import bench, commands, fixtures, flow, fresh, game, github, ignore, keys, medals, place, progress, report, review, rules, serve, session, shape, status  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -44,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     status.build_parser(sub.add_parser("status", help="maturity state of the repository"))
     status.build_target_parser(sub.add_parser("target", help="declares or shows the target level"))
     rules.build_parser(sub.add_parser("rules", help="the rules and what is known about them"))
+    review.build_parser(sub.add_parser("review", help="what is there and what is wrong, level by level; writes nothing"))
     ignore.build_parser(sub.add_parser("ignore", help="sets a check of the level ladder aside, with its reason"))
     session.build_parser(sub.add_parser("session", help="the numbers of one Claude Code session and your notes, kept on this machine"))
     harvest = sub.add_parser("harvest", help="evidence collection for harness-harvest")
@@ -80,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         return session.main(args)
     if args.command == "rules":
         return rules.main(args=args)
+    if args.command == "review":
+        return review.main(args=args)
     if args.command == "harvest" and args.source == "github":
         return github.main(args=args)
     if args.command in ("audit", "harvest"):
