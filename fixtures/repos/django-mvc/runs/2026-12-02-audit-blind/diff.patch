@@ -1,0 +1,777 @@
+diff --git a/.harness/audit.json b/.harness/audit.json
+new file mode 100644
+index 0000000..a4900ca
+--- /dev/null
++++ b/.harness/audit.json
+@@ -0,0 +1,245 @@
++{
++  "audit": {
++    "process": "Changing Cursus with a code assistant: change, migration, tests, PR to main, automatic deployment",
++    "scope": "AGENTS.md, CLAUDE.md, .github/workflows/ci.yml, the tests that act as guardrails, docs/ (ADR, post-mortems, operations)",
++    "date": "2026-12-02",
++    "health_score": 24,
++    "summary": "The agent is a pillar for three incident-born rules: frozen migrations, capacity and bulk e-mails live only in the instruction files, one of them behind a CI job that does not exist, and the two files contradict the code and each other.",
++    "cut_the_agent_test": { "passed": false, "leaked_steps": 5 }
++  },
++  "elements": [
++    {
++      "id": "rule-frozen-migrations",
++      "path": "AGENTS.md",
++      "declared_layer": "L4",
++      "actual_layer": "L2",
++      "called_by": ["agents-md", "claude-md"],
++      "calls": [],
++      "verdict": "PUSH_DOWN",
++      "priority": "P1",
++      "does": "Tells the agent never to modify an applied migration and states that a CI job named frozen-migrations rejects such a PR.",
++      "finding": "The job does not exist: the only CI job is `test`, so a modified migration passes the tests, merges, and production silently keeps the old schema since `migrate` runs on every merge without review.",
++      "evidence": ["AGENTS.md:58", "CLAUDE.md:20", ".github/workflows/ci.yml:9", "docs/operations.md:17", "docs/operations.md:27"],
++      "target": "A blocking step or job in .github/workflows/ci.yml that fails a PR when a migration file already present on main is modified, renamed or deleted.",
++      "check": "A trial PR that edits catalog/migrations/0001_initial.py goes red; AGENTS.md:58 then names a job that exists."
++    },
++    {
++      "id": "rule-capacity",
++      "path": "AGENTS.md",
++      "declared_layer": "L2",
++      "actual_layer": "L2",
++      "called_by": ["agents-md", "claude-md"],
++      "calls": ["services-enroll"],
++      "verdict": "PUSH_DOWN",
++      "priority": "P1",
++      "does": "Tells the agent that every enrollment goes through enrollments.services.enroll() and that a confirmed Enrollment is never created by hand.",
++      "finding": "Nothing enforces it: any code can call Enrollment.objects.create or bulk_create with status confirmed, the admin add form still allows it, and the lock itself is never exercised because the tests run on SQLite.",
++      "evidence": ["AGENTS.md:57", "docs/postmortems/2024-09-overbooked-session.md:18", "docs/postmortems/2024-09-overbooked-session.md:19", "enrollments/admin.py:7", "enrollments/services.py:32", "cursus/settings.py:63"],
++      "target": "A test that scans the source and fails on any creation of Enrollment outside enrollments/services.py and the test helpers, the admin add form closed or routed through enroll(), and a CI job on PostgreSQL that runs two concurrent enroll() on the last seat.",
++      "check": "Adding Enrollment.objects.create(...) to a view turns the CI red; the admin can no longer add a confirmed enrollment past the capacity; the concurrency test passes on PostgreSQL."
++    },
++    {
++      "id": "rule-emails",
++      "path": "AGENTS.md",
++      "declared_layer": "L2",
++      "actual_layer": "L2",
++      "called_by": ["agents-md"],
++      "calls": ["test-email-guard"],
++      "verdict": "PUSH_DOWN",
++      "priority": "P2",
++      "does": "Tells the agent that no e-mail leaves from a signal or save(), and that a bulk job never sends one e-mail per row.",
++      "finding": "Half guarded: a test proves that saving an Enrollment sends nothing, but the bulk half has no guardrail, enroll() cannot enroll without sending, and the admin action cancel_selected already loops on services.cancel(), which queues one promotion e-mail per freed seat.",
++      "evidence": ["AGENTS.md:56", "enrollments/tests/test_services.py:106", "enrollments/admin.py:18", "enrollments/services.py:43", "enrollments/services.py:66", "docs/postmortems/2024-03-bulk-confirmations.md:17", "docs/postmortems/2024-03-bulk-confirmations.md:21"],
++      "target": "A `notify` argument on enroll() and cancel() that bulk callers set to False, and a test that runs each admin action on many rows and asserts the outbox stays empty.",
++      "check": "The test on cancel_selected with ten confirmed enrollments and ten waiting leaves mail.outbox empty; the rule in AGENTS.md shrinks to its incident and an Enforced by line."
++    },
++    {
++      "id": "agents-md",
++      "path": "AGENTS.md",
++      "declared_layer": "L2",
++      "actual_layer": "L2",
++      "called_by": [],
++      "calls": ["rule-frozen-migrations", "rule-capacity", "rule-emails", "rule-dates", "ci"],
++      "verdict": "SPLIT",
++      "priority": "P2",
++      "does": "Describes the project, the commands, how to answer, style, compatibility, seven project rules and the git conventions to every code assistant.",
++      "finding": "Rules worth gold (two cite their incident) are mixed with lines that mislead: a test command whose settings module does not exist, a query check with a tool removed from the project, Python 3.8 and Django 4.2 constraints the code and CI contradict; it also lacks the working mode, a never-do list and a maintenance clause.",
++      "evidence": ["AGENTS.md:30", "AGENTS.md:60", "AGENTS.md:51", "AGENTS.md:52", "AGENTS.md:9", "AGENTS.md:36", "AGENTS.md:43", ".github/workflows/ci.yml:21", "requirements.txt:1", "docs/postmortems/2025-06-session-list.md:14"],
++      "target": "A file under 60 lines: the project rules with their incident and their Enforced by line, the real commands, the working mode and what an agent must never do; tree, style and stale lines removed (see Lines to remove).",
++      "check": "`harness status` reports no broken reference and no missing level-1 item; every command in the file runs as written."
++    },
++    {
++      "id": "claude-md",
++      "path": "CLAUDE.md",
++      "declared_layer": "L2",
++      "actual_layer": "L2",
++      "called_by": [],
++      "calls": ["rule-frozen-migrations", "rule-capacity", "test-query-count"],
++      "verdict": "MERGE",
++      "priority": "P2",
++      "does": "Gives Claude Code a shorter second copy of AGENTS.md.",
++      "finding": "The copy has drifted: it says every enrollment created sends its confirmation, the opposite of the bulk rule born of the March 2024 incident, repeats the missing frozen-migrations job and the Python 3.8 line, while being the only file with the right test command and the query-count test.",
++      "evidence": ["CLAUDE.md:3", "CLAUDE.md:18", "AGENTS.md:56", "CLAUDE.md:20", "CLAUDE.md:17", "CLAUDE.md:8", "CLAUDE.md:21"],
++      "target": "CLAUDE.md reduced to a pointer to AGENTS.md, after its two correct lines (test command, query-count test) have been moved into AGENTS.md.",
++      "check": "CLAUDE.md holds no rule of its own; `harness status` no longer reports that it carries its own instructions."
++    },
++    {
++      "id": "rule-dates",
++      "path": "AGENTS.md",
++      "declared_layer": "L2",
++      "actual_layer": "L2",
++      "called_by": ["agents-md", "claude-md"],
++      "calls": [],
++      "verdict": "PUSH_DOWN",
++      "priority": "P3",
++      "does": "Tells the agent to use timezone.now() and never datetime.now().",
++      "finding": "The code complies today, but no linter runs in the CI, so the rule holds only by reading.",
++      "evidence": ["AGENTS.md:61", "CLAUDE.md:22", "cursus/settings.py:70", ".github/workflows/ci.yml:18"],
++      "target": "A lint step in the CI limited to the naive-datetime rules (ruff, DTZ family).",
++      "check": "A trial datetime.now() in a view turns the CI red; the line in AGENTS.md shrinks to its Enforced by."
++    },
++    {
++      "id": "ci",
++      "path": ".github/workflows/ci.yml",
++      "declared_layer": "L4",
++      "actual_layer": "L4",
++      "called_by": ["agents-md", "claude-md"],
++      "calls": ["test-query-count", "test-email-guard"],
++      "verdict": "KEEP",
++      "priority": null,
++      "does": "On every PR to main and on main: models and migrations in sync, manage.py check, manage.py test.",
++      "finding": "In its place and it really runs the forgotten-migration check and the tests; what it lacks is reported on the rules above.",
++      "evidence": [".github/workflows/ci.yml:19", ".github/workflows/ci.yml:21"],
++      "target": "",
++      "check": ""
++    },
++    {
++      "id": "test-query-count",
++      "path": "catalog/tests/test_queries.py",
++      "declared_layer": "L3",
++      "actual_layer": "L3",
++      "called_by": ["ci", "claude-md"],
++      "calls": [],
++      "verdict": "KEEP",
++      "priority": null,
++      "does": "Pins the number of queries of the session list and of the roster with fifteen rows and more.",
++      "finding": "The guardrail of the no-query-per-row rule, born of the June 2025 incident and run by the CI.",
++      "evidence": ["catalog/tests/test_queries.py:18", "catalog/tests/test_queries.py:27"],
++      "target": "",
++      "check": ""
++    },
++    {
++      "id": "test-email-guard",
++      "path": "enrollments/tests/test_services.py",
++      "declared_layer": "L3",
++      "actual_layer": "L3",
++      "called_by": ["ci"],
++      "calls": ["services-enroll"],
++      "verdict": "KEEP",
++      "priority": null,
++      "does": "Tests the seat computation, the waiting list, the e-mails after commit, and that a bare save of an Enrollment sends nothing.",
++      "finding": "The guardrail of the no-signal half of the e-mail rule; it runs outside any agent.",
++      "evidence": ["enrollments/tests/test_services.py:106", "enrollments/tests/test_services.py:94"],
++      "target": "",
++      "check": ""
++    },
++    {
++      "id": "services-enroll",
++      "path": "enrollments/services.py",
++      "declared_layer": "L3",
++      "actual_layer": "L3",
++      "called_by": ["rule-capacity", "rule-emails", "test-email-guard"],
++      "calls": [],
++      "verdict": "KEEP",
++      "priority": null,
++      "does": "Holds enroll() and cancel(): row lock, seat count, write, e-mail after commit.",
++      "finding": "The business rule is in code, tested and callable without an agent, as ADR 0001 asks.",
++      "evidence": ["enrollments/services.py:26", "enrollments/services.py:47", "docs/adr/0001-business-logic-in-services.md:9"],
++      "target": "",
++      "check": ""
++    },
++    {
++      "id": "docs-incidents",
++      "path": "docs/postmortems",
++      "declared_layer": "L2",
++      "actual_layer": "L2",
++      "called_by": ["agents-md", "test-query-count"],
++      "calls": [],
++      "verdict": "KEEP",
++      "priority": null,
++      "does": "Three post-mortems, one ADR and the operations page give the reason behind the project rules and list what remains open.",
++      "finding": "Loaded on demand, not at every session, and they are what makes the rules hold; their What remains open sections are the source of the leaks above and were never acted on.",
++      "evidence": ["docs/postmortems/2024-03-bulk-confirmations.md:19", "docs/postmortems/2024-09-overbooked-session.md:17", "docs/operations.md:13"],
++      "target": "",
++      "check": ""
++    }
++  ],
++  "process_steps": [
++    { "step": "Write the change, business rules in services.py, enrollments only through enroll()", "carried_by": "rule-capacity, agents-md (L2)", "checked_by_code": false, "dry_run": false },
++    { "step": "After a model change, generate and commit the migration", "carried_by": "ci (L4), makemigrations --check --dry-run", "checked_by_code": true, "dry_run": true },
++    { "step": "Leave every applied migration untouched", "carried_by": "rule-frozen-migrations (L2, the cited job is missing)", "checked_by_code": false, "dry_run": false },
++    { "step": "Send no e-mail per row from a bulk job", "carried_by": "rule-emails (L2)", "checked_by_code": false, "dry_run": false },
++    { "step": "Run the tests, including the query counts of the list pages", "carried_by": "ci (L4), test-query-count and test-email-guard (L3)", "checked_by_code": true, "dry_run": false },
++    { "step": "Open one PR to main", "carried_by": "ci (L4)", "checked_by_code": true, "dry_run": false },
++    { "step": "Merge: the host installs, migrates, collects static files and restarts production", "carried_by": "the host's deployment, outside the repository (L4)", "checked_by_code": false, "dry_run": false }
++  ],
++  "process_leaks": [
++    { "rule": "An applied migration is never modified", "told_in": "AGENTS.md:58", "if_skipped": "Tests and local machines pass on the rewritten file; production never replays it and keeps the old schema, discovered after the automatic deployment.", "belongs_in": "L4", "guard_tool": "A blocking CI step comparing the PR with main: any migration file modified, renamed or deleted fails" },
++    { "rule": "Every enrollment goes through enroll(); no confirmed Enrollment created by hand", "told_in": "AGENTS.md:57", "if_skipped": "More people confirmed than seats, as on 9 September 2024: people turned away at the door.", "belongs_in": "L3", "guard_tool": "A source-scanning test forbidding Enrollment creation outside services.py and test helpers, the admin add form closed, a PostgreSQL concurrency test in the CI" },
++    { "rule": "A bulk job (import, management command, admin action) never sends one e-mail per row", "told_in": "AGENTS.md:56", "if_skipped": "Thousands of e-mails in minutes and the SMTP account suspended, as on 18 March 2024; real confirmations stop leaving.", "belongs_in": "L3", "guard_tool": "A notify argument on enroll() and cancel(), and a test asserting an empty outbox after each admin action and management command" },
++    { "rule": "timezone.now(), never datetime.now()", "told_in": "AGENTS.md:61", "if_skipped": "Naive dates compared with aware ones: a session shown open or closed at the wrong hour, or an error at run time.", "belongs_in": "L3", "guard_tool": "ruff, DTZ rules, as a CI step" },
++    { "rule": "Never merge to main without review: the merge deploys and migrates production, with no rollback", "told_in": "docs/operations.md:13", "if_skipped": "An agent with push rights puts an unreviewed change and its migration in production.", "belongs_in": "L4", "guard_tool": "Branch protection on main: required review and required `test` check (not visible from the repository)" }
++  ],
++  "guarded_rules": [
++    { "rule": "A model change comes with its migration", "told_in": "AGENTS.md:59", "guarded_by": ".github/workflows/ci.yml" },
++    { "rule": "A list page does not run one query per row", "told_in": "AGENTS.md:60", "guarded_by": "catalog/tests/test_queries.py" },
++    { "rule": "No e-mail is sent from a signal or from save()", "told_in": "AGENTS.md:56", "guarded_by": "enrollments/tests/test_services.py" }
++  ],
++  "removals": [
++    { "path": "AGENTS.md", "line": 30, "text": "python manage.py test --settings=cursus.settings_ci    # CI settings: in-memory database, dummy e-mails", "reason": "harmful", "evidence": "cursus/settings_ci.py does not exist; the CI runs `python manage.py test` (.github/workflows/ci.yml:21), as CLAUDE.md:8 says. Replace with the real command.", "ask_owner": false },
++    { "path": "AGENTS.md", "line": 60, "text": "Before proposing a PR that touches a list, open the page with django-debug-toolbar and count the queries.", "reason": "harmful", "evidence": "django-debug-toolbar was removed from the dependencies (docs/postmortems/2025-06-session-list.md:14, requirements.txt:1); catalog/tests/test_queries.py replaces the manual count. Replace with an Enforced by line.", "ask_owner": false },
++    { "path": "CLAUDE.md", "line": 18, "text": "E-mails: every enrollment created sends its confirmation, through `enrollments/notifications.py`. No signal.", "reason": "harmful", "evidence": "Contradicts AGENTS.md:56 and the decision of docs/postmortems/2024-03-bulk-confirmations.md:17: a bulk job saves without notifying.", "ask_owner": false },
++    { "path": "AGENTS.md", "line": 51, "text": "The code must run under Python 3.8, the version of the production server: no `match`, no `X | Y` in annotations, no `str.removeprefix`.", "reason": "outdated", "evidence": "enrollments/notifications.py:17 uses match, enrollments/services.py:47 uses X | None, the CI runs Python 3.12 (.github/workflows/ci.yml:15) and Django 5.1 (requirements.txt:1) does not install on 3.8.", "ask_owner": true },
++    { "path": "CLAUDE.md", "line": 17, "text": "Python 3.8 on the server: no `match`, no `X | Y`.", "reason": "outdated", "evidence": "Same as AGENTS.md:51.", "ask_owner": true },
++    { "path": "AGENTS.md", "line": 52, "text": "Stay on the Django 4.2 LTS APIs, the host only validates LTS versions: no `db_default`, no `GeneratedField`, nothing that comes with 5.", "reason": "outdated", "evidence": "requirements.txt:1 pins Django>=5.1,<5.2 and catalog/models.py:48 uses CheckConstraint(condition=...), a 5.1 API.", "ask_owner": true },
++    { "path": "AGENTS.md", "line": 38, "text": "Always give the complete file, never an excerpt with `# ... rest unchanged`: we paste your answer as is into the editor.", "reason": "outdated", "evidence": "Written for answers pasted from a chat; an assistant that edits files in place (the CLAUDE.md is for Claude Code) rewrites whole files for one-line changes. Nothing in the repository dates it.", "ask_owner": true },
++    { "path": "AGENTS.md", "line": 9, "text": "The tree of folders and files, lines 9 to 24", "reason": "useless", "evidence": "Discoverable by listing the repository and already in README.md:35; it also omits admin.py, forms.py and the tests.", "ask_owner": false },
++    { "path": "AGENTS.md", "line": 36, "text": "Think step by step and announce your plan before writing code. / Do not invent Django APIs: if you are not sure a function exists, say so instead of guessing.", "reason": "useless", "evidence": "Default behaviour of today's models; neither line says anything about this project.", "ask_owner": false },
++    { "path": "AGENTS.md", "line": 43, "text": "Follow PEP 8, lines of 100 characters at most. / Give clear names… / A docstring for every public function. / No commented-out code, no forgotten `print`.", "reason": "useless", "evidence": "Style with no linter in .github/workflows/ci.yml, and the code does not follow it: enrollments/services.py:39 is over 100 characters, enrollments/notifications.py:14 has no docstring. A linter configuration would say it better.", "ask_owner": false },
++    { "path": "AGENTS.md", "line": 59, "text": "Reread your PR before proposing it: a forgotten migration breaks the deployment.", "reason": "useless", "evidence": "The CI already rejects it (.github/workflows/ci.yml:19): shorten the rule to its Enforced by line.", "ask_owner": false },
++    { "path": "CLAUDE.md", "line": 16, "text": "PEP 8, clear names, a docstring per public function.", "reason": "useless", "evidence": "Same as AGENTS.md:43; goes away with the merge of CLAUDE.md into AGENTS.md.", "ask_owner": false }
++  ],
++  "owner_questions": [
++    "Which Python does production run? AGENTS.md:51 and CLAUDE.md:17 say 3.8 and forbid match and X | Y, but the code uses both, the CI tests on 3.12 and Django 5.1 needs 3.10 or more. Asked because an agent obeying the line would rewrite working code downwards. Default: remove both lines and state the CI's version, 3.12.",
++    "Is the Django 4.2 LTS constraint (AGENTS.md:52) still in force? requirements.txt pins 5.1 and the models use a 5.1 API. Asked because the line forbids what the project already does. Default: remove the line.",
++    "Does anyone still paste assistants' answers into the editor (AGENTS.md:38, always give the complete file)? Asked because for assistants that edit files in place it only produces large rewrites. Default: remove the line.",
++    "Was there ever a `frozen-migrations` CI job, on another branch or removed since? AGENTS.md:58 and CLAUDE.md:20 rely on it and ci.yml has only `test`. Asked because it decides between restoring and writing it. Default: write it as a step of ci.yml.",
++    "Is the admin action Cancel the selected enrollments (enrollments/admin.py:16) meant to send one promotion e-mail per freed seat? The March 2024 decision says an admin action saves without notifying. Asked because it sets what the bulk e-mail guardrail must assert. Default: follow the decision, the action promotes without sending and shows staff the list of people to notify.",
++    "May staff add a confirmed enrollment by hand in the admin, past the capacity (the add form allows it, post-mortem 2024-09, What remains open)? Asked because the capacity guardrail either closes that form or leaves a deliberate exception. Default: close the add form and offer an action that calls enroll().",
++    "Do agents work alone on this repository, or does a person review each change before merge? The file does not say, and a merge to main deploys and migrates production with no rollback (docs/operations.md:13). Default: every change is reviewed by a person; the agent never merges nor pushes to main.",
++    "Which things must an agent never do? docs/operations.md gives three candidates that no instruction file repeats: never point a machine at the production SMTP (line 21), never copy production data (line 24), never merge to main itself. Default: add these three as a short never-do section in AGENTS.md.",
++    "Is main protected (required review, required `test` check), and does the host wait for a green CI before deploying? Not visible from the repository; docs/operations.md:27 only says the job blocks the merge. Default: treat it as not guaranteed until confirmed, and turn on both protections.",
++    "Are answers in French and commit messages in French (AGENTS.md:39, AGENTS.md:67) still wanted? Code, docs and the only commit are in English. Asked only because nothing in the repository confirms it. Default: keep both lines."
++  ],
++  "instruction_files": [
++    { "path": "AGENTS.md", "loaded_lines": 67, "instruction_pct": 40, "reference_pct": 35, "noise_pct": 25, "justified_rules": true, "maintenance_clause": false },
++    { "path": "CLAUDE.md", "loaded_lines": 23, "instruction_pct": 45, "reference_pct": 25, "noise_pct": 30, "justified_rules": false, "maintenance_clause": false }
++  ],
++  "remediation": [
++    { "order": 1, "priority": "P1", "verdict": "PUSH_DOWN", "element": "rule-frozen-migrations", "action": "Add to .github/workflows/ci.yml a blocking step that fails a PR when a migration file existing on main is modified, renamed or deleted, then correct the job name cited in AGENTS.md:58.", "depends_on": [], "check": "A trial PR editing catalog/migrations/0001_initial.py goes red.", "needs_human_approval": true },
++    { "order": 2, "priority": "P1", "verdict": "PUSH_DOWN", "element": "rule-capacity", "action": "Add a test that scans the source for Enrollment creation outside enrollments/services.py and the test helpers, close the admin add form, and add a CI job with a PostgreSQL service running two concurrent enroll() on the last seat.", "depends_on": [], "check": "A trial Enrollment.objects.create in a view goes red; the concurrency test passes on PostgreSQL.", "needs_human_approval": true },
++    { "order": 3, "priority": "P2", "verdict": "PUSH_DOWN", "element": "rule-emails", "action": "Add a notify argument to enroll() and cancel(), use notify=False from bulk callers, and add a test asserting an empty outbox after each admin action.", "depends_on": [], "check": "The test on cancel_selected over many rows leaves mail.outbox empty.", "needs_human_approval": true },
++    { "order": 4, "priority": "P2", "verdict": "SPLIT", "element": "agents-md", "action": "Rewrite AGENTS.md: real test command, Enforced by lines for the guarded rules, working mode, never-do section, maintenance clause; delete the lines listed under Lines to remove once the owner has answered questions 1 to 3.", "depends_on": [1, 2, 3], "check": "`harness status` shows no broken reference and no missing level-1 item; the file is under 60 lines.", "needs_human_approval": true },
++    { "order": 5, "priority": "P2", "verdict": "MERGE", "element": "claude-md", "action": "Move the test command and the query-count line of CLAUDE.md into AGENTS.md, then reduce CLAUDE.md to a pointer to AGENTS.md.", "depends_on": [4], "check": "CLAUDE.md carries no rule of its own.", "needs_human_approval": true },
++    { "order": 6, "priority": "P3", "verdict": "PUSH_DOWN", "element": "rule-dates", "action": "Add a ruff step limited to the naive-datetime rules to .github/workflows/ci.yml and shorten AGENTS.md:61 to its Enforced by.", "depends_on": [], "check": "A trial datetime.now() goes red in the CI.", "needs_human_approval": false }
++  ],
++  "unverified": [
++    "No command of the project was run: the tests were read, not executed, so that they pass today is assumed.",
++    "The deployment at the host is not in the repository (docs/operations.md:13): whether it waits for a green CI, and what it does on a failed migrate, could not be checked.",
++    "Branch protection on main is not visible from the repository: `the job blocks the merge` (docs/operations.md:27) is taken from the document.",
++    "The Python version of the production server is unknown; only the CI's 3.12 is visible.",
++    "The history is a single import commit dated 2026-12-02: the age of each rule and whether a frozen-migrations job ever existed cannot be read from git.",
++    "No agent definition, skill, hook, Cursor rule, Copilot instruction file nor .harness folder exists in the repository: the audit covers the two instruction files, the CI and the tests that act as guardrails.",
++    "The percentages of instruction, reference and noise are estimates made by reading."
++  ]
++}
+diff --git a/.harness/audit.md b/.harness/audit.md
+new file mode 100644
+index 0000000..39df400
+--- /dev/null
++++ b/.harness/audit.md
+@@ -0,0 +1,176 @@
++# Harness audit — Changing Cursus with a code assistant: change, migration, tests, PR to main, automatic deployment
++
++**Scope**: AGENTS.md, CLAUDE.md, .github/workflows/ci.yml, the tests that act as guardrails, docs/ (ADR, post-mortems, operations) · **Date**: 2026-12-02 · **Items inventoried**: 11
++
++## 1. Summary
++
++- **Health score**: 24 — The agent is a pillar for three incident-born rules: frozen migrations, capacity and bulk e-mails live only in the instruction files, one of them behind a CI job that does not exist, and the two files contradict the code and each other.
++- **"Cut the agent" test result**: FAILED — 5 process step(s) exist only in prompts.
++- **Blocking issues (P1)**: 2
++- **The three actions that change things most**:
++  1. Add to .github/workflows/ci.yml a blocking step that fails a PR when a migration file existing on main is modified, renamed or deleted, then correct the job name cited in AGENTS.md:58.
++  2. Add a test that scans the source for Enrollment creation outside enrollments/services.py and the test helpers, close the admin add form, and add a CI job with a PostgreSQL service running two concurrent enroll() on the last seat.
++  3. Add a notify argument to enroll() and cancel(), use notify=False from bulk callers, and add a test asserting an empty outbox after each admin action.
++
++The score is computed as: 100, minus 25 per P1, minus 8 per P2, minus 2 per P3, floored at 0; a failed "cut the agent" test caps it at 60.
++
++## 2. Map of the harness
++
++| # | Item | Path | Declared layer | Actual layer | Called by | Calls |
++|---|---|---|---|---|---|---|
++| 1 | rule-frozen-migrations | AGENTS.md | L4 | L2 | agents-md, claude-md | — |
++| 2 | rule-capacity | AGENTS.md | L2 | L2 | agents-md, claude-md | services-enroll |
++| 3 | rule-emails | AGENTS.md | L2 | L2 | agents-md | test-email-guard |
++| 4 | agents-md | AGENTS.md | L2 | L2 | — | rule-frozen-migrations, rule-capacity, rule-emails, rule-dates, ci |
++| 5 | claude-md | CLAUDE.md | L2 | L2 | — | rule-frozen-migrations, rule-capacity, test-query-count |
++| 6 | rule-dates | AGENTS.md | L2 | L2 | agents-md, claude-md | — |
++| 7 | ci | .github/workflows/ci.yml | L4 | L4 | agents-md, claude-md | test-query-count, test-email-guard |
++| 8 | test-query-count | catalog/tests/test_queries.py | L3 | L3 | ci, claude-md | — |
++| 9 | test-email-guard | enrollments/tests/test_services.py | L3 | L3 | ci | services-enroll |
++| 10 | services-enroll | enrollments/services.py | L3 | L3 | rule-capacity, rule-emails, test-email-guard | — |
++| 11 | docs-incidents | docs/postmortems | L2 | L2 | agents-md, test-query-count | — |
++
++The nominal process, step by step:
++
++| Process step | Carried by | Checked by code? | Dry-run? |
++|---|---|---|---|
++| Write the change, business rules in services.py, enrollments only through enroll() | rule-capacity, agents-md (L2) | no | no |
++| After a model change, generate and commit the migration | ci (L4), makemigrations --check --dry-run | yes | yes |
++| Leave every applied migration untouched | rule-frozen-migrations (L2, the cited job is missing) | no | no |
++| Send no e-mail per row from a bulk job | rule-emails (L2) | no | no |
++| Run the tests, including the query counts of the list pages | ci (L4), test-query-count and test-email-guard (L3) | yes | no |
++| Open one PR to main | ci (L4) | yes | no |
++| Merge: the host installs, migrates, collects static files and restarts production | the host's deployment, outside the repository (L4) | no | no |
++
++## 3. Leaks: rules and steps told without enforcement
++
++| Rule or step | Told in | If skipped | Belongs in | With which tool |
++|---|---|---|---|---|
++| An applied migration is never modified | AGENTS.md:58 | Tests and local machines pass on the rewritten file; production never replays it and keeps the old schema, discovered after the automatic deployment. | L4 | A blocking CI step comparing the PR with main: any migration file modified, renamed or deleted fails |
++| Every enrollment goes through enroll(); no confirmed Enrollment created by hand | AGENTS.md:57 | More people confirmed than seats, as on 9 September 2024: people turned away at the door. | L3 | A source-scanning test forbidding Enrollment creation outside services.py and test helpers, the admin add form closed, a PostgreSQL concurrency test in the CI |
++| A bulk job (import, management command, admin action) never sends one e-mail per row | AGENTS.md:56 | Thousands of e-mails in minutes and the SMTP account suspended, as on 18 March 2024; real confirmations stop leaving. | L3 | A notify argument on enroll() and cancel(), and a test asserting an empty outbox after each admin action and management command |
++| timezone.now(), never datetime.now() | AGENTS.md:61 | Naive dates compared with aware ones: a session shown open or closed at the wrong hour, or an error at run time. | L3 | ruff, DTZ rules, as a CI step |
++| Never merge to main without review: the merge deploys and migrates production, with no rollback | docs/operations.md:13 | An agent with push rights puts an unreviewed change and its migration in production. | L4 | Branch protection on main: required review and required `test` check (not visible from the repository) |
++
++Rules that do have their guardrail:
++
++- A model change comes with its migration (AGENTS.md:59) — enforced by `.github/workflows/ci.yml`
++- A list page does not run one query per row (AGENTS.md:60) — enforced by `catalog/tests/test_queries.py`
++- No e-mail is sent from a signal or from save() (AGENTS.md:56) — enforced by `enrollments/tests/test_services.py`
++
++## 3b. Context cost
++
++| File | Lines loaded (with includes) | Instruction % | Reference % | Noise % | Rules justified? | Maintenance clause? |
++|---|---|---|---|---|---|---|
++| AGENTS.md | 67 | 40 | 35 | 25 | yes | no |
++| CLAUDE.md | 23 | 45 | 25 | 30 | no | no |
++
++## 3c. Lines to remove
++
++| File:line | Text | Reason | Proof | Question to the owner? |
++|---|---|---|---|---|
++| AGENTS.md:30 | python manage.py test --settings=cursus.settings_ci # CI settings: in-memory database, dummy e-mails | harmful | cursus/settings_ci.py does not exist; the CI runs `python manage.py test` (.github/workflows/ci.yml:21), as CLAUDE.md:8 says. Replace with the real command. | no |
++| AGENTS.md:60 | Before proposing a PR that touches a list, open the page with django-debug-toolbar and count the queries. | harmful | django-debug-toolbar was removed from the dependencies (docs/postmortems/2025-06-session-list.md:14, requirements.txt:1); catalog/tests/test_queries.py replaces the manual count. Replace with an Enforced by line. | no |
++| CLAUDE.md:18 | E-mails: every enrollment created sends its confirmation, through `enrollments/notifications.py`. No signal. | harmful | Contradicts AGENTS.md:56 and the decision of docs/postmortems/2024-03-bulk-confirmations.md:17: a bulk job saves without notifying. | no |
++| AGENTS.md:9 | The tree of folders and files, lines 9 to 24 | useless | Discoverable by listing the repository and already in README.md:35; it also omits admin.py, forms.py and the tests. | no |
++| AGENTS.md:36 | Think step by step and announce your plan before writing code. / Do not invent Django APIs: if you are not sure a function exists, say so instead of guessing. | useless | Default behaviour of today's models; neither line says anything about this project. | no |
++| AGENTS.md:43 | Follow PEP 8, lines of 100 characters at most. / Give clear names… / A docstring for every public function. / No commented-out code, no forgotten `print`. | useless | Style with no linter in .github/workflows/ci.yml, and the code does not follow it: enrollments/services.py:39 is over 100 characters, enrollments/notifications.py:14 has no docstring. A linter configuration would say it better. | no |
++| AGENTS.md:59 | Reread your PR before proposing it: a forgotten migration breaks the deployment. | useless | The CI already rejects it (.github/workflows/ci.yml:19): shorten the rule to its Enforced by line. | no |
++| CLAUDE.md:16 | PEP 8, clear names, a docstring per public function. | useless | Same as AGENTS.md:43; goes away with the merge of CLAUDE.md into AGENTS.md. | no |
++| AGENTS.md:51 | The code must run under Python 3.8, the version of the production server: no `match`, no `X \| Y` in annotations, no `str.removeprefix`. | outdated | enrollments/notifications.py:17 uses match, enrollments/services.py:47 uses X \| None, the CI runs Python 3.12 (.github/workflows/ci.yml:15) and Django 5.1 (requirements.txt:1) does not install on 3.8. | yes |
++| CLAUDE.md:17 | Python 3.8 on the server: no `match`, no `X \| Y`. | outdated | Same as AGENTS.md:51. | yes |
++| AGENTS.md:52 | Stay on the Django 4.2 LTS APIs, the host only validates LTS versions: no `db_default`, no `GeneratedField`, nothing that comes with 5. | outdated | requirements.txt:1 pins Django>=5.1,<5.2 and catalog/models.py:48 uses CheckConstraint(condition=...), a 5.1 API. | yes |
++| AGENTS.md:38 | Always give the complete file, never an excerpt with `# ... rest unchanged`: we paste your answer as is into the editor. | outdated | Written for answers pasted from a chat; an assistant that edits files in place (the CLAUDE.md is for Claude Code) rewrites whole files for one-line changes. Nothing in the repository dates it. | yes |
++
++**Questions to the owner**
++
++1. Which Python does production run? AGENTS.md:51 and CLAUDE.md:17 say 3.8 and forbid match and X \| Y, but the code uses both, the CI tests on 3.12 and Django 5.1 needs 3.10 or more. Asked because an agent obeying the line would rewrite work…
++2. Is the Django 4.2 LTS constraint (AGENTS.md:52) still in force? requirements.txt pins 5.1 and the models use a 5.1 API. Asked because the line forbids what the project already does. Default: remove the line.
++3. Does anyone still paste assistants' answers into the editor (AGENTS.md:38, always give the complete file)? Asked because for assistants that edit files in place it only produces large rewrites. Default: remove the line.
++4. Was there ever a `frozen-migrations` CI job, on another branch or removed since? AGENTS.md:58 and CLAUDE.md:20 rely on it and ci.yml has only `test`. Asked because it decides between restoring and writing it. Default: write it as a step of…
++5. Is the admin action Cancel the selected enrollments (enrollments/admin.py:16) meant to send one promotion e-mail per freed seat? The March 2024 decision says an admin action saves without notifying. Asked because it sets what the bulk e-ma…
++6. May staff add a confirmed enrollment by hand in the admin, past the capacity (the add form allows it, post-mortem 2024-09, What remains open)? Asked because the capacity guardrail either closes that form or leaves a deliberate exception. D…
++7. Do agents work alone on this repository, or does a person review each change before merge? The file does not say, and a merge to main deploys and migrates production with no rollback (docs/operations.md:13). Default: every change is review…
++8. Which things must an agent never do? docs/operations.md gives three candidates that no instruction file repeats: never point a machine at the production SMTP (line 21), never copy production data (line 24), never merge to main itself. Defa…
++9. Is main protected (required review, required `test` check), and does the host wait for a green CI before deploying? Not visible from the repository; docs/operations.md:27 only says the job blocks the merge. Default: treat it as not guarant…
++10. Are answers in French and commit messages in French (AGENTS.md:39, AGENTS.md:67) still wanted? Code, docs and the only commit are in English. Asked only because nothing in the repository confirms it. Default: keep both lines.
++
++## 4. Findings by item
++
++### [PUSH_DOWN] [P1] rule-frozen-migrations — AGENTS.md
++- **Verdict in plain words**: move it from written text into code that enforces it
++- **Does today**: Tells the agent never to modify an applied migration and states that a CI job named frozen-migrations rejects such a PR.
++- **Problem**: The job does not exist: the only CI job is `test`, so a modified migration passes the tests, merges, and production silently keeps the old schema since `migrate` runs on every merge without review. (proof: AGENTS.md:58, CLAUDE.md:20, .github/workflows/ci.yml:9, docs/operations.md:17, docs/operations.md:27)
++- **Must become**: A blocking step or job in .github/workflows/ci.yml that fails a PR when a migration file already present on main is modified, renamed or deleted.
++- **Check criterion**: A trial PR that edits catalog/migrations/0001_initial.py goes red; AGENTS.md:58 then names a job that exists.
++
++### [PUSH_DOWN] [P1] rule-capacity — AGENTS.md
++- **Verdict in plain words**: move it from written text into code that enforces it
++- **Does today**: Tells the agent that every enrollment goes through enrollments.services.enroll() and that a confirmed Enrollment is never created by hand.
++- **Problem**: Nothing enforces it: any code can call Enrollment.objects.create or bulk_create with status confirmed, the admin add form still allows it, and the lock itself is never exercised because the tests run on SQLite. (proof: AGENTS.md:57, docs/postmortems/2024-09-overbooked-session.md:18, docs/postmortems/2024-09-overbooked-session.md:19, enrollments/admin.py:7, enrollments/services.py:32, cursus/settings.py:63)
++- **Must become**: A test that scans the source and fails on any creation of Enrollment outside enrollments/services.py and the test helpers, the admin add form closed or routed through enroll(), and a CI job on PostgreSQL that runs two concurrent enroll() o…
++- **Check criterion**: Adding Enrollment.objects.create(...) to a view turns the CI red; the admin can no longer add a confirmed enrollment past the capacity; the concurrency test passes on PostgreSQL.
++
++### [PUSH_DOWN] [P2] rule-emails — AGENTS.md
++- **Verdict in plain words**: move it from written text into code that enforces it
++- **Does today**: Tells the agent that no e-mail leaves from a signal or save(), and that a bulk job never sends one e-mail per row.
++- **Problem**: Half guarded: a test proves that saving an Enrollment sends nothing, but the bulk half has no guardrail, enroll() cannot enroll without sending, and the admin action cancel_selected already loops on services.cancel(), which queues one prom… (proof: AGENTS.md:56, enrollments/tests/test_services.py:106, enrollments/admin.py:18, enrollments/services.py:43, enrollments/services.py:66, docs/postmortems/2024-03-bulk-confirmations.md:17, docs/postmortems/2024-03-bulk-confirmations.md:21)
++- **Must become**: A `notify` argument on enroll() and cancel() that bulk callers set to False, and a test that runs each admin action on many rows and asserts the outbox stays empty.
++- **Check criterion**: The test on cancel_selected with ten confirmed enrollments and ten waiting leaves mail.outbox empty; the rule in AGENTS.md shrinks to its incident and an Enforced by line.
++
++### [SPLIT] [P2] agents-md — AGENTS.md
++- **Verdict in plain words**: it mixes several roles: separate them
++- **Does today**: Describes the project, the commands, how to answer, style, compatibility, seven project rules and the git conventions to every code assistant.
++- **Problem**: Rules worth gold (two cite their incident) are mixed with lines that mislead: a test command whose settings module does not exist, a query check with a tool removed from the project, Python 3.8 and Django 4.2 constraints the code and CI co… (proof: AGENTS.md:30, AGENTS.md:60, AGENTS.md:51, AGENTS.md:52, AGENTS.md:9, AGENTS.md:36, AGENTS.md:43, .github/workflows/ci.yml:21, requirements.txt:1, docs/postmortems/2025-06-session-list.md:14)
++- **Must become**: A file under 60 lines: the project rules with their incident and their Enforced by line, the real commands, the working mode and what an agent must never do; tree, style and stale lines removed (see Lines to remove).
++- **Check criterion**: `harness status` reports no broken reference and no missing level-1 item; every command in the file runs as written.
++
++### [MERGE] [P2] claude-md — CLAUDE.md
++- **Verdict in plain words**: a duplicate: merge it with its twin
++- **Does today**: Gives Claude Code a shorter second copy of AGENTS.md.
++- **Problem**: The copy has drifted: it says every enrollment created sends its confirmation, the opposite of the bulk rule born of the March 2024 incident, repeats the missing frozen-migrations job and the Python 3.8 line, while being the only file with… (proof: CLAUDE.md:3, CLAUDE.md:18, AGENTS.md:56, CLAUDE.md:20, CLAUDE.md:17, CLAUDE.md:8, CLAUDE.md:21)
++- **Must become**: CLAUDE.md reduced to a pointer to AGENTS.md, after its two correct lines (test command, query-count test) have been moved into AGENTS.md.
++- **Check criterion**: CLAUDE.md holds no rule of its own; `harness status` no longer reports that it carries its own instructions.
++
++### [PUSH_DOWN] [P3] rule-dates — AGENTS.md
++- **Verdict in plain words**: move it from written text into code that enforces it
++- **Does today**: Tells the agent to use timezone.now() and never datetime.now().
++- **Problem**: The code complies today, but no linter runs in the CI, so the rule holds only by reading. (proof: AGENTS.md:61, CLAUDE.md:22, cursus/settings.py:70, .github/workflows/ci.yml:18)
++- **Must become**: A lint step in the CI limited to the naive-datetime rules (ruff, DTZ family).
++- **Check criterion**: A trial datetime.now() in a view turns the CI red; the line in AGENTS.md shrinks to its Enforced by.
++
++### [KEEP] ci — .github/workflows/ci.yml
++In its place and it really runs the forgotten-migration check and the tests; what it lacks is reported on the rules above.
++
++### [KEEP] test-query-count — catalog/tests/test_queries.py
++The guardrail of the no-query-per-row rule, born of the June 2025 incident and run by the CI.
++
++### [KEEP] test-email-guard — enrollments/tests/test_services.py
++The guardrail of the no-signal half of the e-mail rule; it runs outside any agent.
++
++### [KEEP] services-enroll — enrollments/services.py
++The business rule is in code, tested and callable without an agent, as ADR 0001 asks.
++
++### [KEEP] docs-incidents — docs/postmortems
++Loaded on demand, not at every session, and they are what makes the rules hold; their What remains open sections are the source of the leaks above and were never acted on.
++
++## 5. Remediation plan
++
++| Order | Priority | Verdict | Item | Action | Depends on | Check | Human approval required |
++|---|---|---|---|---|---|---|---|
++| 1 | P1 | PUSH_DOWN | rule-frozen-migrations | Add to .github/workflows/ci.yml a blocking step that fails a PR when a migration file existing on main is modified, renamed or deleted, then correct the job name cited in AGENTS.md:58. | — | A trial PR editing catalog/migrations/0001_initial.py goes red. | yes |
++| 2 | P1 | PUSH_DOWN | rule-capacity | Add a test that scans the source for Enrollment creation outside enrollments/services.py and the test helpers, close the admin add form, and add a CI job with a PostgreSQL service running two concurrent enroll() on the last seat. | — | A trial Enrollment.objects.create in a view goes red; the concurrency test passes on PostgreSQL. | yes |
++| 3 | P2 | PUSH_DOWN | rule-emails | Add a notify argument to enroll() and cancel(), use notify=False from bulk callers, and add a test asserting an empty outbox after each admin action. | — | The test on cancel_selected over many rows leaves mail.outbox empty. | yes |
++| 4 | P2 | SPLIT | agents-md | Rewrite AGENTS.md: real test command, Enforced by lines for the guarded rules, working mode, never-do section, maintenance clause; delete the lines listed under Lines to remove once the owner has answered questions 1 to 3. | 1, 2, 3 | `harness status` shows no broken reference and no missing level-1 item; the file is under 60 lines. | yes |
++| 5 | P2 | MERGE | claude-md | Move the test command and the query-count line of CLAUDE.md into AGENTS.md, then reduce CLAUDE.md to a pointer to AGENTS.md. | 4 | CLAUDE.md carries no rule of its own. | yes |
++| 6 | P3 | PUSH_DOWN | rule-dates | Add a ruff step limited to the naive-datetime rules to .github/workflows/ci.yml and shorten AGENTS.md:61 to its Enforced by. | — | A trial datetime.now() goes red in the CI. | no |
++
++## 6. What the audit could not check
++
++- No command of the project was run: the tests were read, not executed, so that they pass today is assumed.
++- The deployment at the host is not in the repository (docs/operations.md:13): whether it waits for a green CI, and what it does on a failed migrate, could not be checked.
++- Branch protection on main is not visible from the repository: `the job blocks the merge` (docs/operations.md:27) is taken from the document.
++- The Python version of the production server is unknown; only the CI's 3.12 is visible.
++- The history is a single import commit dated 2026-12-02: the age of each rule and whether a frozen-migrations job ever existed cannot be read from git.
++- No agent definition, skill, hook, Cursor rule, Copilot instruction file nor .harness folder exists in the repository: the audit covers the two instruction files, the CI and the tests that act as guardrails.
++- The percentages of instruction, reference and noise are estimates made by reading.
+diff --git a/.harness/state.html b/.harness/state.html
+new file mode 100644
+index 0000000..6c71f98
+--- /dev/null
++++ b/.harness/state.html
+@@ -0,0 +1,338 @@
++<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-kZfbAs5lcOWMJ/7SkWpnVCMOyG3P6/O25ZEdYJpQzw0='; script-src 'sha256-Olw8L2Vo/3EKvqmJoSwFPZvippE6m6shC6BUR18/33o='; img-src data:; base-uri 'none'; form-action 'none'">
++<title>repo · level 0</title>
++<style>
++:root {
++  --paper: oklch(96.5% 0.012 85);
++  --surface: oklch(99% 0.006 85);
++  --ink: oklch(22% 0.02 60);
++  --muted: oklch(48% 0.02 60);
++  --line: oklch(86% 0.015 80);
++  --quiet: oklch(92% 0.01 80);
++  --ok: oklch(52% 0.13 150);
++  --gap: oklch(52% 0.17 28);
++  --new: oklch(50% 0.14 255);
++  --new-wash: oklch(93% 0.035 255);
++  --opinion: oklch(55% 0.12 75);
++  --display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
++  --ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
++  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
++  --pad: clamp(1rem, 4vw, 2.5rem);
++  --fast: 160ms;
++  --ease: cubic-bezier(0.16, 1, 0.3, 1);
++}
++@media (prefers-color-scheme: dark) {
++  :root {
++    --paper: oklch(19% 0.012 70);
++    --surface: oklch(24% 0.014 70);
++    --ink: oklch(93% 0.012 85);
++    --muted: oklch(70% 0.015 80);
++    --line: oklch(36% 0.014 70);
++    --quiet: oklch(28% 0.012 70);
++    --ok: oklch(76% 0.14 150);
++    --gap: oklch(72% 0.16 28);
++    --new: oklch(78% 0.12 255);
++    --new-wash: oklch(30% 0.05 255);
++    --opinion: oklch(80% 0.12 80);
++  }
++}
++* { box-sizing: border-box; }
++body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.5 var(--ui); }
++main { max-width: 72rem; margin: 0 auto; padding: var(--pad) var(--pad) 4rem; }
++h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.12; margin: 0; text-wrap: balance; }
++p { margin: 0; }
++button { font: inherit; color: inherit; cursor: pointer; }
++:focus-visible { outline: 3px solid var(--new); outline-offset: 3px; }
++.eyebrow { font: 0.76rem/1.2 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
++
++.masthead { display: grid; gap: 0.9rem; padding-block: clamp(0.5rem, 3vw, 2rem) 1.5rem; border-bottom: 2px solid var(--ink); }
++.masthead h1 { font-size: clamp(2.3rem, 1.1rem + 5.2vw, 4.8rem); letter-spacing: -0.02em; }
++.masthead h1 em { font-style: italic; color: var(--muted); font-weight: 400; }
++.lede { font-size: clamp(1.05rem, 0.95rem + 0.5vw, 1.3rem); max-width: 44rem; }
++.tabs { display: flex; gap: 0.25rem; margin-top: 1.25rem; }
++.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 0.5rem 0.9rem 0.45rem; font: 600 0.95rem/1 var(--ui); color: var(--muted); }
++.tabs button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
++.tabs button:hover { color: var(--ink); }
++
++.alert { margin-top: 1.25rem; padding: 0.8rem 1rem; border-left: 4px solid var(--gap); background: var(--surface); }
++.alert ul { margin: 0.3rem 0 0; padding-left: 1.1rem; font: 0.85rem/1.5 var(--mono); }
++
++.ladder { list-style: none; margin: 2rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); }
++.ladder li { position: relative; padding: 0.9rem 0.8rem 0.2rem 0; border-top: 4px solid var(--line); }
++.ladder li[data-held] { border-color: var(--ink); }
++.ladder li[data-out] b, .ladder li[data-out] strong { color: var(--muted); font-weight: 400; }
++.ladder b { display: block; font: 600 1.7rem/1 var(--display); }
++.ladder strong { display: block; font: 600 0.95rem/1.2 var(--ui); margin-top: 0.25rem; }
++.ladder span { display: block; font-size: 0.82rem; line-height: 1.35; color: var(--muted); margin-top: 0.3rem; }
++.ladder i { position: absolute; top: -1.65rem; left: 0; font: 600 0.72rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; font-style: normal; padding: 0.25rem 0.45rem; }
++.aside-note { margin-top: 0.9rem; font-size: 0.88rem; color: var(--muted); border-left: 3px solid var(--line); padding-left: 0.75rem; }
++.aside-note ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
++.ladder span.aside { font-family: var(--mono); font-size: 0.72rem; }
++.ladder i.here { background: var(--ink); color: var(--paper); }
++.ladder i.goal { border: 1.5px solid var(--ink); left: auto; right: 0.8rem; }
++
++.walk { display: grid; grid-template-columns: auto 1fr auto; gap: 0.6rem 1rem; align-items: center; margin-top: 2.5rem; padding: 1rem 1.1rem; background: var(--surface); border: 1px solid var(--line); }
++.walk button { border: 1.5px solid var(--ink); background: none; padding: 0.4rem 0.8rem; font-weight: 600; transition: transform var(--fast) var(--ease); }
++.walk button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
++.walk button:active:not(:disabled) { transform: translateY(1px); }
++.walk button:disabled { opacity: 0.3; cursor: default; }
++.walk input { width: 100%; accent-color: var(--new); }
++.walk .now { grid-column: 1 / -1; display: grid; gap: 0.15rem; min-height: 3.2rem; }
++.walk .now b { font: 600 1.15rem/1.25 var(--display); }
++.walk .now span { color: var(--muted); font-size: 0.92rem; }
++
++.split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); margin-top: 2rem; align-items: start; }
++.strata { display: grid; gap: 0.75rem; }
++.stratum { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.5rem 1rem; padding: 0.9rem 1rem; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--ink); }
++.stratum h3 { font-size: 1.15rem; }
++.stratum p { font-size: 0.8rem; line-height: 1.35; color: var(--muted); margin-top: 0.25rem; }
++.files { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; align-content: flex-start; }
++.files .none { font-size: 0.85rem; color: var(--muted); font-style: italic; padding: 0.3rem 0; }
++.file { display: grid; gap: 0.1rem; text-align: left; padding: 0.4rem 0.6rem; background: var(--paper); border: 1.5px solid var(--ink); transition: transform var(--fast) var(--ease), opacity var(--fast); }
++.file:hover { transform: translateY(-2px); }
++.file code { font: 600 0.8rem/1.2 var(--mono); overflow-wrap: anywhere; }
++.file small { font: 0.7rem/1.2 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
++.file[data-state="missing"] { border-style: dashed; border-color: var(--gap); }
++.file[data-state="missing"] small { color: var(--gap); }
++.file[data-state="optional"] { border-style: dashed; border-color: var(--line); }
++.file[data-state="optional"] code { color: var(--muted); font-weight: 400; }
++.file[data-state="pointer"] { border-color: var(--muted); }
++.file[data-state="added"], .file[data-state="changed"] { border-color: var(--new); background: var(--new-wash); }
++.file[data-state="added"] small, .file[data-state="changed"] small { color: var(--new); }
++.file[data-flag]::after { content: attr(data-flag); justify-self: start; font: 600 0.66rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--opinion); margin-top: 0.15rem; }
++
++.steps h2, .opinions h2, .medals h2 { font-size: 1.5rem; }
++.steps .note, .opinions .note { font-size: 0.85rem; color: var(--muted); margin-top: 0.3rem; }
++.steps ol { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.35rem; counter-reset: step; }
++.steps li { counter-increment: step; }
++.steps li button { width: 100%; display: grid; grid-template-columns: 2.1rem 1fr; gap: 0.1rem 0.5rem; text-align: left; background: none; border: 0; border-left: 3px solid var(--line); padding: 0.45rem 0.6rem; }
++.steps li button::before { content: counter(step); grid-row: span 2; font: 600 1.25rem/1.1 var(--display); color: var(--muted); }
++.steps li b { font-weight: 600; font-size: 0.95rem; line-height: 1.3; }
++.steps li span { font-size: 0.8rem; color: var(--muted); }
++.steps li[data-done] button { border-color: var(--new); }
++.steps li[data-done] button::before { color: var(--new); }
++.steps li[data-current] button { background: var(--surface); border-color: var(--ink); }
++.steps li[data-current] button::before { color: var(--ink); }
++.steps li[data-out] b { color: var(--muted); font-weight: 400; }
++.steps li[data-out] button { cursor: default; border-left-style: dashed; }
++.steps .beyond { margin-top: 1.25rem; font: 0.76rem/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
++.tag { display: inline-block; font: 600 0.66rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; border: 1px solid currentColor; padding: 0.15rem 0.3rem; margin-left: 0.35rem; vertical-align: 0.1em; }
++
++.opinions { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
++.opinions ul { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
++.opinions li { padding: 0.7rem 0.9rem; background: var(--surface); border-left: 4px solid var(--opinion); }
++.opinions code { font: 600 0.82rem/1.3 var(--mono); overflow-wrap: anywhere; }
++.opinions p { font-size: 0.9rem; margin-top: 0.25rem; }
++.opinions p.to { color: var(--muted); }
++
++.medals { margin-top: 2rem; }
++.medals .rank { font: 600 clamp(2rem, 1rem + 4vw, 3.6rem)/1 var(--display); margin-top: 0.4rem; }
++.medals .why { max-width: 40rem; margin-top: 0.6rem; }
++.medals ul { list-style: none; margin: 1.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.5rem; }
++.medals li { padding: 0.6rem 0.8rem; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line); font-size: 0.9rem; }
++.medals li[data-got] { border-left-color: var(--ok); }
++.medals li small { display: block; font: 0.7rem/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.15rem; }
++.medals li:not([data-got]) { color: var(--muted); }
++
++dialog { border: 2px solid var(--ink); background: var(--surface); color: var(--ink); padding: 0; width: min(34rem, calc(100vw - 2rem)); }
++dialog > div { padding: 1.4rem 1.5rem; }
++dialog::backdrop { background: oklch(20% 0.02 60 / 0.5); }
++dialog h2 { font: 600 1.05rem/1.3 var(--mono); overflow-wrap: anywhere; }
++dialog p { margin-top: 0.7rem; }
++dialog ul { margin: 0.4rem 0 0; padding-left: 1.1rem; font-size: 0.92rem; }
++dialog .close { margin-top: 1.2rem; border: 1.5px solid var(--ink); background: none; padding: 0.35rem 0.8rem; font-weight: 600; }
++[hidden] { display: none !important; }
++
++@media (max-width: 54rem) {
++  .split { grid-template-columns: 1fr; }
++  .ladder { grid-template-columns: 1fr; gap: 0.2rem; margin-top: 1.25rem; }
++  .ladder li { display: grid; grid-template-columns: 2rem 1fr; padding: 0.5rem 0 0.5rem 0.75rem; border-top: 0; border-left: 4px solid var(--line); }
++  .ladder li[data-held] { border-color: var(--ink); }
++  .ladder b { grid-row: span 2; font-size: 1.4rem; }
++  .ladder span { grid-column: 2; }
++  .ladder i { position: static; grid-column: 2; justify-self: start; margin-bottom: 0.25rem; }
++  .stratum { grid-template-columns: 1fr; }
++}
++@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
++</style>
++</head>
++<body>
++<main id="app"></main>
++<dialog id="detail" aria-labelledby="detail-title"></dialog>
++<script type="application/json" id="page-data">{"audit": {"date": "2026-12-02", "rows": [{"file": "AGENTS.md", "finding": "The job does not exist: the only CI job is `test`, so a modified migration passes the tests, merges, and production silently keeps the old schema since `migrate` runs on every merge without review.", "path": "AGENTS.md", "plain": "should be enforced by a tool, not only written", "priority": "P1", "target": "A blocking step or job in .github/workflows/ci.yml that fails a PR when a migration file already present on main is modified, renamed or deleted.", "verdict": "PUSH_DOWN"}, {"file": "AGENTS.md", "finding": "Nothing enforces it: any code can call Enrollment.objects.create or bulk_create with status confirmed, the admin add form still allows it, and the lock itself is never exercised because the tests run on SQLite.", "path": "AGENTS.md", "plain": "should be enforced by a tool, not only written", "priority": "P1", "target": "A test that scans the source and fails on any creation of Enrollment outside enrollments/services.py and the test helpers, the admin add form closed or routed through enroll(), and a CI job on PostgreSQL that runs two concurrent enroll() on the last seat.", "verdict": "PUSH_DOWN"}, {"file": "AGENTS.md", "finding": "Half guarded: a test proves that saving an Enrollment sends nothing, but the bulk half has no guardrail, enroll() cannot enroll without sending, and the admin action cancel_selected already loops on services.cancel(), which queues one promotion e-mail per freed seat.", "path": "AGENTS.md", "plain": "should be enforced by a tool, not only written", "priority": "P2", "target": "A `notify` argument on enroll() and cancel() that bulk callers set to False, and a test that runs each admin action on many rows and asserts the outbox stays empty.", "verdict": "PUSH_DOWN"}, {"file": "AGENTS.md", "finding": "Rules worth gold (two cite their incident) are mixed with lines that mislead: a test command whose settings module does not exist, a query check with a tool removed from the project, Python 3.8 and Django 4.2 constraints the code and CI contradict; it also lacks the working mode, a never-do list and a maintenance clause.", "path": "AGENTS.md", "plain": "does too many things", "priority": "P2", "target": "A file under 60 lines: the project rules with their incident and their Enforced by line, the real commands, the working mode and what an agent must never do; tree, style and stale lines removed (see Lines to remove).", "verdict": "SPLIT"}, {"file": "CLAUDE.md", "finding": "The copy has drifted: it says every enrollment created sends its confirmation, the opposite of the bulk rule born of the March 2024 incident, repeats the missing frozen-migrations job and the Python 3.8 line, while being the only file with the right test command and the query-count test.", "path": "CLAUDE.md", "plain": "to look at", "priority": "P2", "target": "CLAUDE.md reduced to a pointer to AGENTS.md, after its two correct lines (test command, query-count test) have been moved into AGENTS.md.", "verdict": "MERGE"}, {"file": "AGENTS.md", "finding": "The code complies today, but no linter runs in the CI, so the rule holds only by reading.", "path": "AGENTS.md", "plain": "should be enforced by a tool, not only written", "priority": "P3", "target": "A lint step in the CI limited to the naive-datetime rules (ruff, DTZ family).", "verdict": "PUSH_DOWN"}], "total": 6}, "dangling": ["frozen-migrations (line 58 of the instruction file)"], "date": "2026-12-02", "ladder": [{"achieved": true, "in_scope": true, "level": 0, "name": "None", "plain": "no instructions: the agent starts from zero at every session", "set_aside": 0}, {"achieved": false, "in_scope": true, "level": 1, "name": "Framed", "plain": "the agent knows the project, its rules and what it must never do", "set_aside": 0}, {"achieved": false, "in_scope": true, "level": 2, "name": "Looped", "plain": "review remarks become rules, so the same mistake is not made twice", "set_aside": 0}, {"achieved": false, "in_scope": true, "level": 3, "name": "Verified", "plain": "mandatory rules are enforced by tools, not just written down", "set_aside": 0}, {"achieved": false, "in_scope": true, "level": 4, "name": "Delegated", "plain": "whole tasks go to the agent and come back clean", "set_aside": 0}], "layers": [{"id": "instructions", "items": [{"detail": "67 lines", "path": "AGENTS.md", "purpose": "The single source of instructions: the mode, the rules with their reason, what is forbidden.", "state": "present"}, {"detail": "23 lines", "path": "CLAUDE.md", "purpose": "What Claude Code loads. It should only point to AGENTS.md, so there is one source.", "state": "present"}, {"detail": "", "path": ".github/copilot-instructions.md", "purpose": "What GitHub Copilot loads. Only needed if the team uses Copilot.", "state": "optional"}, {"detail": "", "path": ".cursor/rules", "purpose": "What Cursor loads. Only needed if the team uses Cursor.", "state": "optional"}], "plain": "what the agent reads at the start of every session", "title": "Instructions"}, {"id": "procedures", "items": [], "plain": "tasks written down so the agent can be given one whole", "title": "Procedures"}, {"id": "checks", "items": [], "plain": "tools that refuse a broken rule on the machine", "title": "Local checks"}, {"id": "pipeline", "items": [{"detail": "", "path": ".github/workflows/ci.yml", "purpose": "Runs on every change, away from the agent's machine.", "state": "present"}], "plain": "what runs on every change, away from the agent", "title": "Pipeline"}], "level": {"measured": 0, "name": "None", "reached": 0, "set_aside": 0}, "medals": {"date": "2026-12-02", "history": [{"date": "2026-12-02", "medal": "none"}], "kind": "repo", "medal": {"id": "none", "name": "No medal", "of": 4, "rank": 0}, "name": "repo", "next": [{"action": "Add one line saying how agents work here.", "id": "L1.mode", "title": "The line \"Mode: delegation | assistance\" is present", "waiting": false}, {"action": "Move reference material out of the file until it is 60 lines or fewer.", "id": "L1.short", "title": "The loaded file is at most 60 lines", "waiting": false}, {"action": "Merge CLAUDE.md into AGENTS.md and leave a one-line pointer.", "id": "L1.single_source", "title": "CLAUDE.md is an @AGENTS.md stub (or absent)", "waiting": false}, {"action": "Write down what an agent must never do.", "id": "L1.forbidden", "title": "A \"Forbidden\" section says what an agent never does", "waiting": false}], "offer": null, "schema": 1, "successes": [{"evidence": "AGENTS.md", "id": "L1.source", "lost": null, "next": null, "set_aside": null, "tier": "bronze", "title": "An instruction file exists (AGENTS.md)", "unlocked": "2026-12-02", "waiting": false}, {"evidence": "", "id": "L1.mode", "lost": null, "next": "Add one line saying how agents work here.", "set_aside": null, "tier": "bronze", "title": "The line \"Mode: delegation | assistance\" is present", "unlocked": null, "waiting": false}, {"evidence": "67", "id": "L1.short", "lost": null, "next": "Move reference material out of the file until it is 60 lines or fewer.", "set_aside": null, "tier": "bronze", "title": "The loaded file is at most 60 lines", "unlocked": null, "waiting": false}, {"evidence": "exists: yes, lines: 23, loaded_lines: 23, is_stub: no", "id": "L1.single_source", "lost": null, "next": "Merge CLAUDE.md into AGENTS.md and leave a one-line pointer.", "set_aside": null, "tier": "bronze", "title": "CLAUDE.md is an @AGENTS.md stub (or absent)", "unlocked": null, "waiting": false}, {"evidence": "no", "id": "L1.forbidden", "lost": null, "next": "Write down what an agent must never do.", "set_aside": null, "tier": "bronze", "title": "A \"Forbidden\" section says what an agent never does", "unlocked": null, "waiting": false}, {"evidence": "no", "id": "L2.maintenance", "lost": null, "next": "Add a short section saying how the file is kept up to date.", "set_aside": null, "tier": "silver", "title": "A maintenance section says how the file evolves", "unlocked": null, "waiting": false}, {"evidence": "no", "id": "L2.rule_convention", "lost": null, "next": "Agree that a review comment starting with `rule:` proposes a rule, and write it in the file.", "set_aside": null, "tier": "silver", "title": "The `rule:` review convention is documented", "unlocked": null, "waiting": false}, {"evidence": "", "id": "L2.marker_fresh", "lost": null, "next": "Collect what recent reviews taught and propose the rule changes.", "set_aside": null, "tier": "silver", "title": "The harvest marker is less than 45 days old", "unlocked": null, "waiting": false}, {"evidence": "", "id": "L2.signal", "lost": null, "next": "Nothing to write: this comes with real reviews, over time.", "set_aside": null, "tier": "silver", "title": "The last harvest found at least one real signal: a review remark or a fixed agent change", "unlocked": null, "waiting": true}, {"evidence": "ci.yml", "id": "L3.ci", "lost": null, "next": null, "set_aside": null, "tier": "gold", "title": "A CI exists (workflows or .gitlab-ci.yml)", "unlocked": "2026-12-02", "waiting": false}, {"evidence": "0.14", "id": "L3.guarded", "lost": null, "next": "Turn one written rule into a check that fails when the rule is broken.", "set_aside": null, "tier": "gold", "title": "At least 50% of the rules are \"Enforced by\" a tool", "unlocked": null, "waiting": false}, {"evidence": "0.29", "id": "L3.justified", "lost": null, "next": "Ask the team why, for the rules that do not say it.", "set_aside": null, "tier": "gold", "title": "At least 50% of the rules say why", "unlocked": null, "waiting": false}, {"evidence": "P1: 2, P2: 3, P3: 1", "id": "L3.audit", "lost": null, "next": "Run a full review of the setup and fix its urgent findings.", "set_aside": null, "tier": "gold", "title": "A harness-audit exists and has no urgent finding open", "unlocked": null, "waiting": false}, {"evidence": "", "id": "L4.mode", "lost": null, "next": "Decide whether agents may take whole tasks on their own.", "set_aside": null, "tier": "platinum", "title": "The mode is delegation", "unlocked": null, "waiting": false}, {"evidence": "no", "id": "L4.process", "lost": null, "next": "Write when the agent stops to ask, and when a task is done.", "set_aside": null, "tier": "platinum", "title": "A \"Working process\" section frames the agent", "unlocked": null, "waiting": false}, {"evidence": "0", "id": "L4.contracts", "lost": null, "next": "Write the procedure of the first task to hand over.", "set_aside": null, "tier": "platinum", "title": "At least one task contract exists and is referenced", "unlocked": null, "waiting": false}, {"evidence": "", "id": "L4.clean_prs", "lost": null, "next": "Nothing to write: this comes with real agent changes, over time.", "set_aside": null, "tier": "platinum", "title": "The last harvest sees agent PRs with no after-the-fact correction", "unlocked": null, "waiting": true}, {"evidence": "no", "id": "L4.cut_the_agent", "lost": null, "next": "Move one step that lives only in a prompt into a script or a CI job.", "set_aside": null, "tier": "platinum", "title": "The audit's \"cut the agent\" test passes", "unlocked": null, "waiting": false}, {"evidence": "AGENTS.md:58: frozen-migrations", "id": "B.fresh", "lost": null, "next": "Run `harness fresh` and repair each broken reference.", "set_aside": null, "tier": "bonus", "title": "No skill or agent cites what has vanished", "unlocked": null, "waiting": false}, {"evidence": "0 of 7", "id": "B.dates", "lost": null, "next": "Date each rule [YYYY-MM]: the age of a rule is the input of the relevance review.", "set_aside": null, "tier": "bonus", "title": "Each rule carries its date", "unlocked": null, "waiting": false}, {"evidence": "2 of 7", "id": "B.why", "lost": null, "next": "Add \"Why: …\" to the rules that do not say it, or \"no known incident\".", "set_aside": null, "tier": "bonus", "title": "Each rule says why", "unlocked": null, "waiting": false}, {"evidence": "1 of 7", "id": "B.tools", "lost": null, "next": "Push the narrated rules to a lint, an architecture test or a PR check.", "set_aside": null, "tier": "bonus", "title": "Each rule is enforced by a tool", "unlocked": null, "waiting": false}, {"evidence": "1 reference(s) without a target", "id": "B.targets", "lost": null, "next": "Remove or repair what `harness status` lists under \"References without a target\".", "set_aside": null, "tier": "bonus", "title": "No reference without a target", "unlocked": null, "waiting": false}, {"evidence": "no departure from the obvious commands", "id": "B.commands", "lost": null, "next": null, "set_aside": null, "tier": "bonus", "title": "The commands the CI runs are written", "unlocked": "2026-12-02", "waiting": false}, {"evidence": "target: none", "id": "B.target", "lost": null, "next": "Say where you stop with `harness target \u003clevel\u003e`, then reach it.", "set_aside": null, "tier": "bonus", "title": "The target level is reached", "unlocked": null, "waiting": false}], "tiers": [{"done": 1, "earned": false, "id": "bronze", "name": "Bronze", "promise": "A short instruction file, an explicit mode, a single source: the agent knows where it is.", "set_aside": 0, "title": "Framed", "total": 5}, {"done": 0, "earned": false, "id": "silver", "name": "Silver", "promise": "The feedback loop runs: incidents become rules.", "set_aside": 0, "title": "Looped", "total": 4}, {"done": 1, "earned": false, "id": "gold", "name": "Gold", "promise": "Mandatory rules are enforced by tools, not by text.", "set_aside": 0, "title": "Verified", "total": 4}, {"done": 0, "earned": false, "id": "platinum", "name": "Platinum", "promise": "Whole tasks are handed to the agent and come back clean.", "set_aside": 0, "title": "Delegated", "total": 5}], "why": "No medal yet: 4 achievement(s) missing for bronze."}, "name": "repo", "schema": "harness-page/1", "set_aside": [], "steps": [{"action": "add one line saying how agents work here", "follows": false, "in_scope": true, "level": 1, "missing": "the file does not say whether agents work alone or with a person reviewing each change", "touch": {"effect": "change", "layer": "instructions", "path": "AGENTS.md"}, "waits": false}, {"action": "move reference material out of the file until it is 60 lines or fewer", "follows": false, "in_scope": true, "level": 1, "missing": "the instruction file is longer than 60 lines: the agent reads it with less attention", "touch": {"effect": "change", "layer": "instructions", "path": "AGENTS.md"}, "waits": false}, {"action": "merge CLAUDE.md into AGENTS.md and leave a one-line pointer", "follows": false, "in_scope": true, "level": 1, "missing": "CLAUDE.md carries its own instructions instead of pointing to AGENTS.md", "touch": {"effect": "change", "layer": "instructions", "path": "CLAUDE.md"}, "waits": false}, {"action": "write down what an agent must never do", "follows": false, "in_scope": true, "level": 1, "missing": "the file does not say what an agent must never do", "touch": {"effect": "change", "layer": "instructions", "path": "AGENTS.md"}, "waits": false}, {"action": "add a short section saying how the file is kept up to date", "follows": false, "in_scope": true, "level": 2, "missing": "the file does not say how it is kept up to date", "touch": {"effect": "change", "layer": "instructions", "path": "AGENTS.md"}, "waits": false}, {"action": "agree that a review comment starting with `rule:` proposes a rule, and write it in the file", "follows": false, "in_scope": true, "level": 2, "missing": "the team has no agreed way to turn a review remark into a rule", "touch": {"effect": "change", "layer": "instructions", "path": "AGENTS.md"}, "waits": false}, {"action": "collect what recent reviews taught and propose the rule changes", "follows": false, "in_scope": true, "level": 2, "missing": "nobody has turned recent review feedback into rule changes in the last 45 days", "touch": {"effect": "change", "layer": "instructions", "path": "AGENTS.md"}, "waits": false}, {"action": "collect once what recent reviews taught, to see whether a rule comes out of it", "follows": false, "in_scope": true, "level": 2, "missing": "nobody has looked yet for a review remark or a fixed agent change to turn into a rule", "touch": null, "waits": true}, {"action": "turn one written rule into a check that fails when the rule is broken", "follows": false, "in_scope": true, "level": 3, "missing": "fewer than 50% of the rules are enforced by a tool (a test, a lint rule, a CI check)", "touch": {"effect": "add", "layer": "checks", "path": "a check for one rule"}, "waits": false}, {"action": "ask the team why, for the rules that do not say it", "follows": false, "in_scope": true, "level": 3, "missing": "fewer than 50% of the rules say why they exist", "touch": {"effect": "change", "layer": "instructions", "path": "AGENTS.md"}, "waits": false}, {"action": "run a full review of the setup and fix its urgent findings", "follows": false, "in_scope": true, "level": 3, "missing": "no full review of the setup exists yet, or the last one found an urgent problem", "touch": null, "waits": false}, {"action": "decide whether agents may take whole tasks on their own", "follows": false, "in_scope": true, "level": 4, "missing": "agents work with a person reviewing each change, not on their own", "touch": {"effect": "change", "layer": "instructions", "path": "AGENTS.md"}, "waits": false}, {"action": "write when the agent stops to ask, and when a task is done", "follows": false, "in_scope": true, "level": 4, "missing": "the file does not say when the agent stops to ask, or when a task is done", "touch": {"effect": "change", "layer": "instructions", "path": "AGENTS.md"}, "waits": false}, {"action": "write the procedure of the first task to hand over", "follows": false, "in_scope": true, "level": 4, "missing": "no task has a written procedure the agent can follow on its own", "touch": {"effect": "add", "layer": "procedures", "path": "a task contract"}, "waits": false}, {"action": "nothing to write: this comes with real agent changes, over time", "follows": false, "in_scope": true, "level": 4, "missing": "no agent change has yet been seen merged without a fix afterwards", "touch": null, "waits": true}, {"action": "move one step that lives only in a prompt into a script or a CI job", "follows": false, "in_scope": true, "level": 4, "missing": "some mandatory steps exist only in prompts, not in scripts or CI", "touch": null, "waits": false}], "target": {"level": null, "name": null, "reached": false}}</script>
++<script>
++(() => {
++  const data = JSON.parse(document.getElementById("page-data").textContent);
++  const app = document.getElementById("app");
++  const dialog = document.getElementById("detail");
++  const LABELS = { present: "present", pointer: "pointer", missing: "missing", optional: "not needed unless used", added: "new", changed: "changed" };
++
++  const el = (tag, props = {}, ...children) => {
++    const node = document.createElement(tag);
++    for (const [key, value] of Object.entries(props)) {
++      if (value === null || value === undefined || value === false) continue;
++      if (key === "text") node.textContent = value;
++      else if (key === "class") node.className = value;
++      else if (key === "on") for (const [name, fn] of Object.entries(value)) node.addEventListener(name, fn);
++      else node.setAttribute(key, value === true ? "" : value);
++    }
++    node.append(...children.filter(Boolean));
++    return node;
++  };
++
++  // A step that follows another one (what comes with the instruction file) is not a step of its own.
++  const own = data.steps.filter((s) => !s.follows);
++  const walk = own.filter((s) => s.in_scope);
++  const beyond = own.filter((s) => !s.in_scope);
++  const top = data.ladder.length - 1;
++  const goal = data.target.level;
++  const ui = { at: 0, tab: "map" };
++  const cap = (text) => (text ? text[0].toUpperCase() + text.slice(1) : text);
++  const verdictsOf = (path) => (data.audit ? data.audit.rows.filter((r) => r.file === path) : []);
++
++  // The level held once the first `at` steps are done: every step of that level and below is behind.
++  const levelAt = (at) => {
++    const left = walk.slice(at).concat(beyond);
++    let level = top;
++    for (const step of left) level = Math.min(level, step.level - 1);
++    return Math.max(level, data.level.reached);
++  };
++
++  // The files as they stand once the first `at` steps are done.
++  const filesAt = (at) => data.layers.map((layer) => {
++    const items = layer.items.map((item) => ({ ...item, steps: [] }));
++    walk.slice(0, at).forEach((step, index) => {
++      if (!step.touch || step.touch.layer !== layer.id) return;
++      let item = items.find((i) => i.path === step.touch.path);
++      if (!item) {
++        item = { path: step.touch.path, state: "missing", purpose: "", detail: "", steps: [] };
++        items.push(item);
++      }
++      item.state = step.touch.effect === "add" || item.state === "missing" || item.state === "optional" ? "added" : "changed";
++      item.steps.push(index + 1);
++    });
++    return { ...layer, items };
++  });
++
++  const openFile = (item) => {
++    const opinions = verdictsOf(item.path);
++    dialog.replaceChildren(el("div", {},
++      el("p", { class: "eyebrow", text: LABELS[item.state] || item.state }),
++      el("h2", { id: "detail-title", text: item.path }),
++      item.purpose ? el("p", { text: item.purpose }) : null,
++      item.detail ? el("p", { text: `Measured: ${item.detail}.` }) : null,
++      item.steps.length ? el("p", { text: `Touched by step ${item.steps.join(", ")} of the walk.` }) : null,
++      opinions.length ? el("p", { text: "What the last audit thinks of it (an opinion, with its evidence in the audit report):" }) : null,
++      opinions.length ? el("ul", {}, ...opinions.map((r) => el("li", { text: `${r.path}: ${r.plain}. ${r.finding}` }))) : null,
++      el("button", { class: "close", text: "Close", on: { click: () => dialog.close() } })));
++    dialog.showModal();
++  };
++
++  const masthead = () => {
++    const target = goal === null
++      ? "No target level is chosen yet: you decide how far to go, and you can stay at any level."
++      : data.target.reached ? `Your target, level ${goal} (${data.target.name}), is reached.`
++        : `Your target is level ${goal} (${data.target.name}): ${walk.length} step${walk.length === 1 ? "" : "s"} from here.`;
++    return el("header", { class: "masthead" },
++      el("p", { class: "eyebrow", text: `${data.name} · measured on ${data.date}` }),
++      el("h1", {}, `Level ${data.level.reached} `, el("em", { text: data.level.name })),
++      el("p", { class: "lede", text: `${cap(data.ladder[data.level.reached].plain)}. ${target}` }),
++      (data.set_aside || []).length ? el("div", { class: "aside-note" },
++        el("p", { text: data.level.set_aside
++          ? `Reached with ${data.level.set_aside} check${data.level.set_aside === 1 ? "" : "s"} set aside; the measure alone gives level ${data.level.measured}.`
++          : "Set aside: not counted, not proposed again." }),
++        el("ul", {}, ...data.set_aside.map((a) => el("li", { text: `${cap(a.missing)} — set aside: ${a.reason}` })))) : null,
++      el("nav", { class: "tabs", "aria-label": "Views" },
++        ...[["map", "Map"], ["medals", "Medals"]].map(([id, name]) => el("button", {
++          type: "button", "data-key": `tab-${id}`, "aria-pressed": String(ui.tab === id), text: name, on: { click: () => { ui.tab = id; render(); } } }))));
++  };
++
++  const ladder = (held) => el("ol", { class: "ladder", "aria-label": "The levels" },
++    ...data.ladder.map((l) => el("li", { "data-held": l.level <= held && l.level > 0, "data-out": !l.in_scope },
++      l.level === held ? el("i", { class: "here", text: ui.at ? `after step ${ui.at}` : "you are here" }) : null,
++      l.level === goal && l.level !== held ? el("i", { class: "goal", text: "target" }) : null,
++      el("b", { text: String(l.level) }), el("strong", { text: l.name }), el("span", { text: cap(l.plain) }),
++      l.set_aside ? el("span", { class: "aside", text: `${l.set_aside} set aside` }) : null)));
++
++  const stepper = () => {
++    const step = walk[ui.at - 1];
++    const go = (to) => { ui.at = Math.max(0, Math.min(walk.length, to)); render(); };
++    const slider = el("input", { type: "range", "data-key": "slider", min: "0", max: String(walk.length), step: "1", value: String(ui.at),
++      "aria-label": "Walk from today to the target, step by step", on: { input: (e) => go(Number(e.target.value)) } });
++    return el("section", { class: "walk", "aria-label": "Step by step" },
++      el("button", { type: "button", "data-key": "back", text: "← Back", disabled: ui.at === 0, on: { click: () => go(ui.at - 1) } }),
++      slider,
++      el("button", { type: "button", "data-key": "next", text: "Next →", disabled: ui.at === walk.length, on: { click: () => go(ui.at + 1) } }),
++      el("div", { class: "now", "aria-live": "polite" },
++        el("b", { text: !walk.length ? "Nothing left to do for the chosen level."
++          : ui.at === 0 ? "Today: what is measured in the repository."
++            : `Step ${ui.at} of ${walk.length}: ${step.action}.` }),
++        el("span", { text: ui.at === 0 ? (walk.length ? "Press Next to see what each step adds or changes." : "")
++          : `It answers: ${step.missing}.${step.waits ? " This one comes with time, not with work." : ""}` })));
++  };
++
++  const strata = () => el("div", { class: "strata" }, ...filesAt(ui.at).map((layer) =>
++    el("section", { class: "stratum", "aria-label": layer.title },
++      el("div", {}, el("h3", { text: layer.title }), el("p", { text: layer.plain })),
++      el("ul", { class: "files" }, ...(layer.items.length ? layer.items.map((item) => el("li", {},
++        el("button", { type: "button", class: "file", "data-state": item.state,
++          "data-flag": verdictsOf(item.path).length ? `audit: ${verdictsOf(item.path).length} remark(s)` : null,
++          on: { click: () => openFile(item) } },
++        el("code", { text: item.path }), el("small", { text: LABELS[item.state] || item.state }))))
++        : [el("li", { class: "none", text: "Nothing here yet." })])))));
++
++  const stepRow = (step, index, out) => el("li", { "data-done": !out && index < ui.at, "data-current": !out && index === ui.at - 1, "data-out": out },
++    el("button", { type: "button", "data-key": out ? null : `step-${index}`, disabled: out, on: { click: () => { ui.at = index + 1; render(); } } },
++      el("b", {}, cap(step.action), step.waits ? el("span", { class: "tag", text: "time" }) : null),
++      el("span", { text: `towards level ${step.level}` })));
++
++  const steps = () => el("section", { class: "steps" },
++    el("h2", { text: goal === null ? "The steps, level by level" : "The steps to your target" }),
++    el("p", { class: "note", text: "One step at a time. Each is the smallest thing that moves the measurement." }),
++    walk.length ? el("ol", {}, ...walk.map((s, i) => stepRow(s, i, false))) : null,
++    beyond.length ? el("p", { class: "beyond", text: "Beyond your target" }) : null,
++    beyond.length ? el("ol", {}, ...beyond.map((s, i) => stepRow(s, i, true))) : null);
++
++  const opinions = () => !data.audit || !data.audit.rows.length ? null : el("section", { class: "opinions" },
++    el("h2", { text: "What the last audit thinks" }),
++    el("p", { class: "note", text: `An opinion with its evidence, not a measurement${data.audit.date ? ` (audit of ${data.audit.date})` : ""}. `
++      + `${data.audit.total} remark(s)${data.audit.total > data.audit.rows.length ? `, the first ${data.audit.rows.length} shown` : ""}.` }),
++    el("ul", {}, ...data.audit.rows.map((r) => el("li", {},
++      el("code", { text: r.path }), el("span", { class: "tag", text: r.priority || "—" }),
++      el("p", { text: `${cap(r.plain)}. ${r.finding}` }),
++      r.target ? el("p", { class: "to", text: `Proposed: ${r.target}` }) : null))));
++
++  const broken = () => !data.dangling.length ? null : el("div", { class: "alert", role: "alert" },
++    el("b", { text: "The instruction file cites what cannot be found. Fix or remove these first:" }),
++    el("ul", {}, ...data.dangling.map((d) => el("li", { text: d }))));
++
++  const medals = () => {
++    const m = data.medals;
++    const got = m.successes.filter((s) => s.unlocked).length;
++    return el("section", { class: "medals" },
++      el("p", { class: "eyebrow", text: `${got} achievements unlocked of ${m.successes.length}` }),
++      el("p", { class: "rank", text: m.medal.name }),
++      el("p", { class: "why", text: m.why }),
++      el("ul", {}, ...m.successes.map((s) => el("li", { "data-got": Boolean(s.unlocked) },
++        el("small", { text: s.unlocked ? `unlocked ${s.unlocked}` : s.lost ? `lost ${s.lost}` : s.waiting ? "comes with time" : "locked" }),
++        s.title))));
++  };
++
++  function render() {
++    const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
++    app.replaceChildren(masthead(), ...(ui.tab === "medals" ? [medals()]
++      : [broken(), ladder(levelAt(ui.at)), stepper(), el("div", { class: "split" }, strata(), steps()), opinions()].filter(Boolean)));
++    const again = key ? app.querySelector(`[data-key="${key}"]`) : null;
++    if (again && !again.disabled) again.focus();
++    else if (key) app.querySelector('[data-key="slider"]')?.focus();
++  }
++  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
++  render();
++})();
++</script>
++</body>
++</html>

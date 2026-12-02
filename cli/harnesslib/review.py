@@ -252,12 +252,8 @@ def _finding(level: int, priority: str, title: str, source: str, **more: Any) ->
 WITHOUT_FILE = {"L1.source", "L3.ci"}
 # Two checks fail the same way when no audit ever ran and when one ran and found something. The first
 # is something nobody looked at, not a defect: it is said in those words, one priority lower.
-NEVER_AUDITED = {
-    "L3.audit": ("P3", "no full audit of the setup has been run yet",
-                 "ask for a full audit the day you want one verdict per file"),
-    "L4.cut_the_agent": ("P2", "nobody has checked yet whether the process still runs when the agent is cut",
-                         "ask for the \"cut the agent\" test: walk the process and note each step that lives only in a prompt"),
-}
+NEVER_AUDITED = {"L3.audit": "P3", "L4.cut_the_agent": "P2"}
+REFUSED_AUDIT_PRIORITY = "P2"     # a file is there and counts for nothing: something to repair, not something missing
 
 
 def measured_findings(state: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
@@ -276,7 +272,7 @@ def measured_findings(state: dict[str, Any]) -> tuple[list[dict[str, Any]], list
             what, action = maturity._plain(state, check)
             priority = CHECK_PRIORITY.get(check["id"], "P2")
             if not audited and check["id"] in NEVER_AUDITED:
-                priority, what, action = NEVER_AUDITED[check["id"]]
+                priority = REFUSED_AUDIT_PRIORITY if maturity._audit_refused(state) else NEVER_AUDITED[check["id"]]   # the words are the map's
             elif check["id"] == "L3.audit":
                 open_p1 = ((f.get("audit") or {}).get("priorities") or {}).get("P1") or 0
                 priority, what = "P1", f"the last audit left {open_p1} urgent finding(s) open"

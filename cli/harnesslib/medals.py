@@ -65,12 +65,13 @@ def _sentence(text: str) -> str:
     return text[:1].upper() + text[1:] + ("" if text.endswith(".") else ".")
 
 
-def _plain_step(check: dict[str, Any]) -> str | None:
+def _plain_step(check: dict[str, Any], state: dict[str, Any] | None = None) -> str | None:
     """The step that unlocks a level check, in the plain words of the map (`maturity.CHECK_PLAIN`): no
     check id, no signal or layer code. None when the check passes or comes with the instruction file."""
     if not check.get("next_action"):
         return None
-    step = _sentence(maturity.CHECK_PLAIN[check["id"]][1])
+    never_audited = state is not None and maturity._never_audited(state, check)
+    step = _sentence((maturity.NEVER_AUDITED if never_audited else maturity.CHECK_PLAIN)[check["id"]][1])
     # Creating the file is the one step a skill does whole: it is named, as `status` names it.
     return f"{step} harness-init does it." if check["id"] == maturity.FOLLOWS_SOURCE else step
 
@@ -85,7 +86,7 @@ def evaluate_repo(repo: str, today: date | None = None) -> dict[str, Any]:
         tiers.append({"id": medal["id"], "name": medal["name"], "title": level["name"], "promise": level["summary"]})
         successes += [_success(c["id"], medal["id"], c["label"], c["passed"],
                                maturity.WITH_FILE if c.get("follows") else _short(c.get("value")),
-                               _plain_step(c), c.get("waits", False), c.get("reason") if c.get("ignored") else None)
+                               _plain_step(c, state), c.get("waits", False), c.get("reason") if c.get("ignored") else None)
                       for c in level["checks"]]
     source = state["facts"]["instructions"]["source"]
     total = source.get("rules_total") or 0
