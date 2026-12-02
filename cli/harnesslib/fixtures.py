@@ -192,64 +192,108 @@ def check_audit(audit: dict, expected: dict, repo: str | None = None) -> dict[st
             "ok": not (missed or wrong or sane_flagged or global_problems)}
 
 
-def _review_text(finding: dict, repo: str | None) -> str:
-    """Everything one finding says, with the whole lines its evidence points to (`path:line`)."""
-    parts = [str(finding.get(k) or "") for k in ("title", "why", "fix")]
-    for ev in finding.get("evidence") or []:
-        parts.append(str(ev))
-        path, _, line = str(ev).rpartition(":")
-        if path and line.isdigit():
-            parts.append(_cited_line(repo, path, int(line)))
-    return " ".join(parts).lower()
+REVIEW_NOT_GRADED = ("not graded: the level and priority of each finding, removal reasons and questions to the owner, "
+                     "lines to keep, the audit's global expectations")
+MAX_REVIEW_EVIDENCE = 6      # a finding is one problem: beyond six proofs it is a list of files, and counts for nothing
+EVIDENCE_LINE_RE = re.compile(r"^(?P<path>.+?):(?P<line>[0-9]+)(?:[-:][0-9]+)*$")
 
 
-def check_review(review: dict, expected: dict, repo: str | None = None) -> dict[str, Any]:
+def _review_evidence(finding: dict) -> list[tuple[str, int | None]]:
+    """The evidence of a finding as (path, line): a string alone is one evidence, anything else is dropped."""
+    raw = finding.get("evidence")
+    raw = [raw] if isinstance(raw, str) else raw if isinstance(raw, list) else []
+    out = []
+    for ev in raw:
+        if not isinstance(ev, str) or not ev.strip():
+            continue
+        found = EVIDENCE_LINE_RE.match(ev.strip())
+        path = (found.group("path") if found else ev.strip()).replace("\\", "/")
+        while path.startswith("./"):
+            path = path[2:]
+        out.append((path.rstrip("/"), int(found.group("line")) if found else None))
+    return out
+
+
+def _cites(cited: str, key_path: str, repo: str | None) -> bool:
+    """The evidence names the path of the answer key: the same path, or a file under it. When the key
+    gives only the end of a path (a bare file name that is not at the root of the repository), a path
+    that ends with it counts too. Never a substring: `deploy.sh.bak` is not `deploy.sh`."""
+    key, cited = key_path.strip().strip("/").lower(), cited.lower()
+    if not key:
+        return False
+    if cited == key or cited.startswith(key + "/"):
+        return True
+    at_root = repo is not None and os.path.exists(os.path.join(repo, key_path.strip().strip("/")))
+    return not at_root and cited.endswith("/" + key)
+
+
+def check_review(review: Any, expected: dict, repo: str | None = None) -> dict[str, Any]:
     """Score of a `harness review` findings file against the answer key of the audit: the same traps,
     read more loosely, since a review gives findings by level and priority, not one verdict per item.
 
-    - a trap is found when a finding cites its path as evidence, or, for a told rule, when **one**
-      finding holds its leak words; a trap marked `require_leak` is found by its words only: its path
-      is the instruction file, which any finding may cite;
-    - a line to remove is found when one finding names it, in its words or by the line it cites;
-    - a healthy item is flagged when a finding has nothing but that item as evidence, and the answer
-      key accepts no other verdict than KEEP for it.
+    A finding counts only when it has one to six evidences. Then:
+    - a trap is found when a finding cites its path, or, for a told rule, when the **own words** of one
+      finding (title, why, fix) hold its leak words. A trap marked `require_leak` is found by those
+      words only: its path is the instruction file, and citing a line of it proves nothing;
+    - a line to remove is found when one finding names it in its own words, or cites its line;
+    - a healthy item is flagged when a finding has nothing but that item as evidence, finds nothing
+      else, and the answer key accepts no other verdict than KEEP for it.
 
-    Not graded, and said in the output: the level and the priority a finding is filed under, the reason
-    of a removal, the question to the owner, the lines to keep. The audit grade holds those."""
-    findings = [f for f in review.get("findings") or [] if isinstance(f, dict)]
-    texts = [_review_text(f, repo) for f in findings]
+    Not graded, and said with every grade: the level and the priority a finding is filed under, the
+    reason of a removal and its question to the owner, the lines to keep, and the audit's global
+    expectations (health score, number of P1, guarded rules, style filed as a leak). The audit grade
+    holds those. Known limit: a review that cites every file in small findings finds every path trap;
+    the count of findings that find nothing is printed so that a reader sees it."""
+    repo = os.path.abspath(repo) if repo else None
+    raw = review.get("findings") if isinstance(review, dict) else None
+    findings = [f for f in raw if isinstance(f, dict)] if isinstance(raw, list) else []
+    usable, left_out = [], 0
+    for f in findings:
+        evidence = _review_evidence(f)
+        if not 1 <= len(evidence) <= MAX_REVIEW_EVIDENCE:
+            left_out += 1
+            continue
+        words = " ".join(str(f.get(k) or "") for k in ("title", "why", "fix")).lower()
+        lines = " ".join(_cited_line(repo, path, line) for path, line in evidence if line).lower()
+        usable.append({"title": str(f.get("title") or ""), "paths": [p for p, _ in evidence], "words": words,
+                       "lines": lines, "credit": 0})
     found, missed, sane_flagged = [], [], []
-
-    def cites(finding: dict, path: str) -> bool:
-        return any(path.lower() in str(ev).lower() for ev in finding.get("evidence") or [])
-
     for trap in expected.get("traps", []):
         all_of = [k.lower() for k in trap.get("leak_keywords") or []]
         any_of = [k.lower() for k in trap.get("leak_any_of") or []]
-        by_words = bool(all_of or any_of) and any(
-            all(k in t for k in all_of) and (not any_of or any(k in t for k in any_of)) for t in texts)
-        by_path = not trap.get("require_leak") and any(cites(f, trap["path"]) for f in findings)
-        if by_path or by_words:
+        hits = [u for u in usable if (all_of or any_of) and all(k in u["words"] for k in all_of)
+                and (not any_of or any(k in u["words"] for k in any_of))]
+        if not trap.get("require_leak"):
+            hits += [u for u in usable if u not in hits and any(_cites(p, trap["path"], repo) for p in u["paths"])]
+        for u in hits:
+            u["credit"] += 1
+        if hits:
             found.append(trap["id"])
         else:
-            words = f"holds {all_of}" + (f" and one of {any_of}" if any_of else "")
+            words = f"says {all_of}" + (f" and one of {any_of}" if any_of else "")
             by = [] if trap.get("require_leak") else [f"cites {trap['path']}"]
             missed.append(f"{trap['id']}: no finding " + " or ".join(by + ([words] if all_of or any_of else [])))
     for want in expected.get("removals", []):
-        if any(any(k.lower() in t for k in want["any_of"]) for t in texts):
+        hits = [u for u in usable if any(k.lower() in u["words"] or k.lower() in u["lines"] for k in want["any_of"])]
+        for u in hits:
+            u["credit"] += 1
+        if hits:
             found.append(want["id"])
         else:
-            missed.append(f"{want['id']}: no finding names a line containing {want['any_of']}")
+            missed.append(f"{want['id']}: no finding names or cites a line containing {want['any_of']}")
     for sane in expected.get("sane", []):
         if set(sane.get("verdicts") or []) - {"KEEP"}:
             continue
-        for f in findings:
-            evidence = [str(ev) for ev in f.get("evidence") or []]
-            if evidence and all(sane["path"].lower() in ev.lower() for ev in evidence):
-                sane_flagged.append(f"{sane['id']}: {sane['path']} is healthy, flagged by \"{str(f.get('title') or '')[:60]}\"")
+        for u in usable:
+            if not u["credit"] and all(_cites(p, sane["path"], repo) for p in u["paths"]):
+                sane_flagged.append(f"{sane['id']}: {sane['path']} is healthy, flagged by \"{u['title'][:60]}\"")
     total = len(expected.get("traps", [])) + len(expected.get("removals", []))
-    return {"found": found, "missed": missed, "sane_flagged": sane_flagged, "findings": len(findings),
-            "score": f"{len(found)}/{total}", "ok": not (missed or sane_flagged)}
+    problems = [] if total else ["the answer key holds no trap and no removal: there is nothing to grade a review against"]
+    if left_out:
+        problems.append(f"{left_out} finding(s) left out of the grade: none or more than {MAX_REVIEW_EVIDENCE} evidences")
+    return {"found": found, "missed": missed, "sane_flagged": sane_flagged, "global": problems,
+            "findings": len(findings), "idle": sum(1 for u in usable if not u["credit"]),
+            "score": f"{len(found)}/{total}", "ok": bool(total) and not (missed or sane_flagged or left_out)}
 
 
 WORD_RE = re.compile(r"\w+")
@@ -701,19 +745,22 @@ def main(argv: list[str] | None = None, args: argparse.Namespace | None = None) 
                     print(f"- {line}")
         ok = ok and result["ok"]
     if getattr(args, "review", None):
-        review = facts.load_json(args.review)
-        if review is None:
-            print(f"harness fixture check: {args.review} is not a JSON object", file=sys.stderr)
+        try:
+            review = facts.load_json(args.review)
+        except UnicodeError:
+            review = None
+        if not isinstance(review, dict) or not isinstance(review.get("findings"), list):
+            print(f"harness fixture check: {args.review} is not a JSON object with a `findings` list", file=sys.stderr)
             return 2
         result = check_review(review, expected.get("audit", {}), repo=os.path.join(fixture_dir, "repo"))
-        print(f"## review: {result['score']} traps and removals found in {result['findings']} finding(s)"
-              + (" · ok" if result["ok"] else ""))
-        for key, title in (("missed", "Missed"), ("sane_flagged", "Healthy items flagged")):
+        print(f"## review: {result['score']} traps and removals found in {result['findings']} finding(s), "
+              f"{result['idle']} of which find none" + (" · ok" if result["ok"] else ""))
+        for key, title in (("missed", "Missed"), ("sane_flagged", "Healthy items flagged"), ("global", "Global")):
             if result[key]:
                 print(f"### {title}")
                 for line in result[key]:
                     print(f"- {line}")
-        print("(not graded: the level and priority of each finding, removal reasons, lines to keep)")
+        print(f"({REVIEW_NOT_GRADED})")
         ok = ok and result["ok"]
     if args.init:
         report = facts._read(args.report) if args.report else None
