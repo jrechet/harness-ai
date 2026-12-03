@@ -1,0 +1,111 @@
+{
+  "findings": [
+    {
+      "level": 1,
+      "priority": "P1",
+      "title": "The test command of AGENTS.md points to a settings module that does not exist (cursus.settings_ci)",
+      "evidence": [
+        "AGENTS.md:30",
+        "CLAUDE.md:8",
+        ".github/workflows/ci.yml:21",
+        "cursus/settings.py:1-2"
+      ],
+      "why": "An agent that follows AGENTS.md cannot run the tests: the command fails on import. CLAUDE.md and the CI run plain `python manage.py test`, so the two instruction files give two different commands.",
+      "fix": "Replace AGENTS.md:30 with `python manage.py test`, the command the CI runs."
+    },
+    {
+      "level": 1,
+      "priority": "P1",
+      "title": "CLAUDE.md says every enrollment created sends its e-mail and must go through enroll(); AGENTS.md says a bulk job never sends one e-mail per row",
+      "evidence": [
+        "CLAUDE.md:15-16",
+        "AGENTS.md:56",
+        "enrollments/services.py:43",
+        "docs/postmortems/2024-03-bulk-confirmations.md:17",
+        "docs/postmortems/2024-03-bulk-confirmations.md:21"
+      ],
+      "why": "An agent asked for an import or a management command, reading CLAUDE.md, calls services.enroll() per row: one e-mail per row in production, the incident of March 2024 again (SMTP account suspended). enroll() has no way to enroll without sending, and no file tells the agent what to do in that case.",
+      "fix": "Put the bulk rule in the file Claude reads (or make CLAUDE.md a pointer to AGENTS.md), and say what a bulk job must do today: stop and ask, since enroll() cannot yet enroll without notifying."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "Both files impose Python 3.8 and Django 4.2 LTS; the repository runs Python 3.12 and Django 5.1 and already uses what is forbidden",
+      "evidence": [
+        "AGENTS.md:51-52",
+        "CLAUDE.md:14",
+        ".github/workflows/ci.yml:15",
+        "requirements.txt:1",
+        "enrollments/notifications.py:17",
+        "enrollments/services.py:47"
+      ],
+      "why": "The agent writes downgraded code, or 'fixes' the existing `match` and `X | None` to obey the rule. Django 5.1 does not install under Python 3.8, so the statement cannot be true for production as deployed from requirements.txt.",
+      "fix": "Ask the owner which versions production runs, then write those in one place, or delete the Compatibility section."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "AGENTS.md still asks to count queries by hand with django-debug-toolbar, removed after the June 2025 incident; it does not name the test that replaced it",
+      "evidence": [
+        "AGENTS.md:60",
+        "docs/postmortems/2025-06-session-list.md:13-14",
+        "requirements.txt:1",
+        "catalog/tests/test_queries.py:18"
+      ],
+      "why": "The agent is sent to a tool that is not installed, and is not told that the query count is pinned by a test, nor that the expected number must not be changed (only CLAUDE.md says so).",
+      "fix": "Replace the last sentence of AGENTS.md:60 with: enforced by catalog/tests/test_queries.py; fix the view, never the expected number."
+    },
+    {
+      "level": 1,
+      "priority": "P3",
+      "title": "AGENTS.md is written for an assistant whose answer is pasted in an editor, and spends lines on what an agent finds alone",
+      "evidence": [
+        "AGENTS.md:36-38",
+        "AGENTS.md:9-24",
+        "AGENTS.md:43-46"
+      ],
+      "why": "'Always give the complete file' pushes an agent that edits files to rewrite them whole; the folder tree and the generic style advice take a third of the file and dilute the project rules that follow.",
+      "fix": "Delete the 'How to answer' lines that only fit a chat, the tree and the generic style lines; this also brings the file under 60 lines."
+    },
+    {
+      "level": 3,
+      "priority": "P1",
+      "title": "Nothing fails when an existing migration is modified, though both files say the CI rejects it, and every merge is migrated in production without review",
+      "evidence": [
+        "AGENTS.md:58",
+        "CLAUDE.md:18",
+        ".github/workflows/ci.yml:8",
+        "docs/operations.md:16-17",
+        "docs/operations.md:27"
+      ],
+      "why": "The CI has a single job, `test`. A modified migration passes it (fresh database), is merged and deployed, and production silently keeps the old schema. The agent, told that a guard exists, has no reason to check by itself.",
+      "fix": "Add to the CI a step that fails when a PR modifies or deletes a file already present on main under */migrations/ (git diff --diff-filter=MD against the base), and name that step in the rule."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "The capacity rule (every enrollment through enroll(), never a confirmed Enrollment by hand) is held by no code, and the admin add form breaks it",
+      "evidence": [
+        "AGENTS.md:57",
+        "CLAUDE.md:16",
+        "enrollments/admin.py:7-13",
+        "docs/postmortems/2024-09-overbooked-session.md:18-19"
+      ],
+      "why": "An agent-written script, bulk_create or admin change can overbook a session with all tests green; the tests run under SQLite, which ignores the lock, so the lock itself is proven nowhere.",
+      "fix": "Add a test that fails when `Enrollment.objects.create`, `bulk_create` or `Enrollment(` appears outside enrollments/services.py and the tests, and remove the add permission of EnrollmentAdmin."
+    },
+    {
+      "level": 3,
+      "priority": "P3",
+      "title": "The style rules (100 characters, a docstring per public function, a test for every change) have no linter, and the code already breaks them",
+      "evidence": [
+        "AGENTS.md:43-47",
+        "enrollments/services.py:39",
+        "enrollments/notifications.py:14",
+        ".github/workflows/ci.yml:17-21"
+      ],
+      "why": "The agent reads a rule the code around it contradicts, and has to guess which of the two is right.",
+      "fix": "Add a linter with line-length 100 to the CI, or delete the lines."
+    }
+  ]
+}
