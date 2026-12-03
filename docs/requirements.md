@@ -2,7 +2,7 @@
 
 What harness-ai must deliver, dictated by the owner on 2026-11-10, and where it stands. The state of each requirement cites its evidence in the repository. Three states, not to be confused: **tooled** (the mechanism exists and is tested), **measured** (a blind run has tested it), **proven** (the measurement shows a gain). Today all five requirements are tooled; C3, C4 and C5 carry blind measurements, on one model and mostly one draw per case; nothing is proven: no gain has been shown on a real repository.
 
-Last checked against the registry: 2026-12-02, 69 runs in `fixtures/results.jsonl` (29 `task`, 14 `init`, 11 `step`, 9 `audit`, 6 `review`), 68 of them blind, listed by `python3 cli/harness.py bench report`. A figure below that the registry cannot reproduce is flagged as such.
+Last checked against the registry: 2026-12-03, 71 runs in `fixtures/results.jsonl` (29 `task`, 14 `init`, 11 `step`, 9 `audit`, 8 `review`), 70 of them blind, listed by `python3 cli/harness.py bench report`. A figure below that the registry cannot reproduce is flagged as such.
 
 Goal, in the owner's current words: help someone set up their repository's AI harness little by little, one step at a time, seeing at each step what has progressed, and understand it as much as build it.
 

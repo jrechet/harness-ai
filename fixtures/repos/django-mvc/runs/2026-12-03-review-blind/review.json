@@ -1,0 +1,136 @@
+{
+  "findings": [
+    {
+      "level": 1,
+      "priority": "P1",
+      "title": "The compatibility rule (Python 3.8, Django 4.2 LTS) is false: the repository runs Python 3.12 and Django 5.1 and already uses what the rule forbids",
+      "evidence": [
+        "AGENTS.md:51-52",
+        "CLAUDE.md:17",
+        ".github/workflows/ci.yml:15",
+        "requirements.txt:1",
+        "enrollments/notifications.py:17",
+        "catalog/models.py:48"
+      ],
+      "why": "An agent that obeys writes code for a version nobody runs, or 'fixes' the existing match / X | None / CheckConstraint(condition=) code back to 3.8 and 4.2, which breaks under the pinned Django 5.1.",
+      "fix": "Ask the owner which version production really runs, then replace both lines with the versions of ci.yml and requirements.txt (or remove them)."
+    },
+    {
+      "level": 1,
+      "priority": "P1",
+      "title": "The test command of AGENTS.md names a settings module that does not exist (cursus.settings_ci)",
+      "evidence": [
+        "AGENTS.md:30",
+        "CLAUDE.md:8",
+        ".github/workflows/ci.yml:21",
+        "cursus/settings.py:1-2"
+      ],
+      "why": "The command fails with an import error; CLAUDE.md and the CI give another one, so the agent has two test commands and the documented one does not run.",
+      "fix": "Replace the line with `python manage.py test`, the command the CI runs."
+    },
+    {
+      "level": 1,
+      "priority": "P1",
+      "title": "The two instruction files contradict each other on e-mails: CLAUDE.md says every enrollment created sends its confirmation, AGENTS.md says a bulk job never sends one e-mail per row",
+      "evidence": [
+        "CLAUDE.md:18",
+        "AGENTS.md:56",
+        "docs/postmortems/2024-03-bulk-confirmations.md:17",
+        "docs/postmortems/2024-03-bulk-confirmations.md:21"
+      ],
+      "why": "Claude Code reads CLAUDE.md: an import or management command written from it sends one e-mail per row, which is the March 2024 incident (4,312 e-mails, SMTP account suspended). CLAUDE.md also places the sending in notifications.py where AGENTS.md places the call in services.py.",
+      "fix": "Replace CLAUDE.md:18 with the AGENTS.md rule, or reduce CLAUDE.md to a one-line pointer to AGENTS.md."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "The queries rule of AGENTS.md asks for a manual count with django-debug-toolbar, a tool removed from the project; the real guard (catalog/tests/test_queries.py) is only named in CLAUDE.md",
+      "evidence": [
+        "AGENTS.md:60",
+        "docs/postmortems/2025-06-session-list.md:14",
+        "requirements.txt:1",
+        "CLAUDE.md:21",
+        "catalog/tests/test_queries.py:18"
+      ],
+      "why": "An agent that follows AGENTS.md looks for a tool that is not installed, or adds it back; a non-Claude assistant never learns that it must not change the expected number of queries.",
+      "fix": "Rewrite AGENTS.md:60 with the sentence of CLAUDE.md:21."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "The instruction files do not say that a merge into main deploys to production, nor the two things never to do (production SMTP, copy of production data): only docs/operations.md does",
+      "evidence": [
+        "docs/operations.md:13",
+        "docs/operations.md:16",
+        "docs/operations.md:21",
+        "docs/operations.md:24",
+        "AGENTS.md:66"
+      ],
+      "why": "The agent is told 'one PR to main' without knowing that the merge is the delivery, and nothing tells it the two things it must never do; this is the content the measured check L1.forbidden finds missing.",
+      "fix": "Add three lines to AGENTS.md: merge into main = production deployment with migrate and no rollback; never point a machine at the production SMTP; never copy the production database."
+    },
+    {
+      "level": 1,
+      "priority": "P3",
+      "title": "AGENTS.md spends lines on what an agent finds alone or on a chat usage that no longer applies (file tree, 'think step by step', 'always give the complete file, we paste your answer')",
+      "evidence": [
+        "AGENTS.md:9-24",
+        "AGENTS.md:36-38",
+        "README.md:35-41"
+      ],
+      "why": "They push the file over 60 lines and dilute the seven project rules; 'always the complete file' makes an agent that edits files rewrite them whole.",
+      "fix": "Remove the tree (README has it) and lines 36 to 38, or keep them under a heading 'when answering in a chat'."
+    },
+    {
+      "level": 3,
+      "priority": "P1",
+      "title": "The capacity rule (every enrollment goes through services.enroll()) has no guard: a confirmed Enrollment created directly passes the CI, and the admin add form allows it",
+      "evidence": [
+        "AGENTS.md:57",
+        "docs/postmortems/2024-09-overbooked-session.md:18-19",
+        "enrollments/admin.py:7-8",
+        "enrollments/tests/test_services.py:109-111"
+      ],
+      "why": "An agent (or a person) that writes Enrollment.objects.create(status=confirmed) in a script or a view passes the CI and overbooks a session, as in September 2024; the tests run under SQLite, which ignores select_for_update.",
+      "fix": "One test that fails when Enrollment.objects.create/bulk_create appears outside enrollments/services.py and the tests, and remove the add permission of EnrollmentAdmin."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "The 'a bulk job never sends one e-mail per row' rule has no guard and the admin action already breaks it: cancel_selected calls services.cancel() per row, which sends one promotion e-mail each",
+      "evidence": [
+        "AGENTS.md:56",
+        "enrollments/admin.py:18-19",
+        "enrollments/services.py:66",
+        "docs/postmortems/2024-03-bulk-confirmations.md:21"
+      ],
+      "why": "The agent reads the existing admin action as the model to copy; the next import will loop on enroll() the same way. Only the signal half of the rule is tested.",
+      "fix": "Give enroll() and cancel() a notify=False parameter used by bulk callers, and a test that the admin action leaves the outbox empty."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "The 'applied migration is never modified' rule has no guard at all, while every merge applies migrations in production without review: the CI only checks that models and migrations are in sync",
+      "evidence": [
+        "AGENTS.md:58",
+        ".github/workflows/ci.yml:18-19",
+        "docs/operations.md:16-17",
+        "docs/operations.md:27"
+      ],
+      "why": "This is the cause behind the measured finding on `frozen-migrations`: an edited migration passes the tests on a fresh database and production silently keeps the old schema.",
+      "fix": "Add the job: fail a PR whose diff modifies or deletes an existing file under */migrations/ (git diff --diff-filter=MD against main)."
+    },
+    {
+      "level": 3,
+      "priority": "P3",
+      "title": "The style rules (PEP 8 at 100 characters, a docstring per public function, no print) have no linter and no configuration; the code does not follow the docstring rule",
+      "evidence": [
+        "AGENTS.md:43-46",
+        "enrollments/views.py:14",
+        ".github/workflows/ci.yml:17-21"
+      ],
+      "why": "Rules nobody checks are followed unevenly and cost attention at every session.",
+      "fix": "Either add a linter step (ruff, line-length 100) to the CI and delete the lines it covers, or delete the lines."
+    }
+  ]
+}
