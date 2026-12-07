@@ -1,0 +1,78 @@
+{
+  "findings": [
+    {
+      "level": 3,
+      "priority": "P1",
+      "title": "The additive-contract rule names a guard that does not check it",
+      "evidence": [
+        "AGENTS.md:17",
+        "services/orders/test_contract.py:19-22",
+        "docs/postmortems/2026-05-renamed-field.md:22-24",
+        "AGENTS.md:3"
+      ],
+      "why": "AGENTS.md says a rename or removal in contracts/ is caught by services/orders/test_contract.py, and that the CI decides. That test only compares the provider to the schema: when both change in the same PR it stays green, which is exactly the incident of 12 May 2026. An agent that renames a field sees a green CI and believes the rule was checked.",
+      "fix": "Replace 'Enforced by' with '(unverified: review by contract-owners is the only check)' on that line today; the real guard is a test comparing each schema in contracts/ to its version on main."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "A service test can turn double delivery off without the review the file promises",
+      "evidence": [
+        "AGENTS.md:27",
+        ".github/CODEOWNERS:2-5",
+        "shared/bus.py:37",
+        "AGENTS.md:20"
+      ],
+      "why": "The idempotence rule holds only because every service test uses the default of two deliveries. AGENTS.md says CODEOWNERS has a weakened guardrail reviewed by the platform team, but CODEOWNERS covers tools/, shared/, .github/ and contracts/, not services/: `InMemoryBus(deliveries=1)` in a service test passes the CI and reaches no platform reviewer.",
+      "fix": "Add a test that fails when a file under services/ passes `deliveries=` to InMemoryBus (or add /services/**/test_*.py to CODEOWNERS), and correct the sentence in AGENTS.md."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "The two rules agreed with outside consumers (deprecated flag, contracts/CHANGES.md) have no guard and live only in this file",
+      "evidence": [
+        "AGENTS.md:18",
+        "AGENTS.md:19",
+        ".github/workflows/ci.yml:19"
+      ],
+      "why": "Both are marked (unverified) and 'written nowhere else'; contracts/CHANGES.md does not exist yet. The first contract change will be the first time the rule is applied, with nothing failing if the line is forgotten, and the consumers who follow that file will not be told.",
+      "fix": "Create contracts/CHANGES.md now with its header, and add a test that fails when a schema in contracts/ differs from main without a new dated line in it."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "The file says the import boundary is unverified and asks for a hand grep, while it also says the CI job `boundaries` enforces it",
+      "evidence": [
+        "AGENTS.md:21-22",
+        "AGENTS.md:13",
+        ".github/workflows/ci.yml:21-27",
+        "docs/adr/0001-three-services-one-contract.md:23"
+      ],
+      "why": "Two lines of the same file contradict each other. Since 4 August 2026 tools/check_imports.py is the check; the agent is still told to grep and review each line by hand before every PR, and that this is 'the only check'. It spends attention on a retired step and learns that the file's 'Enforced by' column cannot be trusted.",
+      "fix": "On line 21 replace '(unverified)' with 'Enforced by: tools/check_imports.py, job boundaries', and delete line 22."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "The reason given for the 64 KB event limit is dated: the broker left the shared plan in March 2025",
+      "evidence": [
+        "AGENTS.md:23",
+        "docs/operations.md:13"
+      ],
+      "why": "The rule is justified by the hosting provider's shared plan, which the repository says was replaced by a dedicated cluster. Nobody can tell from the files whether the limit still exists: the agent either works around a constraint that is gone, or the rule gets dropped while the limit is real.",
+      "fix": "Ask the platform team whether the dedicated cluster still cuts at 64 KB, then either rewrite the reason with today's date or remove the rule."
+    },
+    {
+      "level": 1,
+      "priority": "P3",
+      "title": "README lists a command that does not exist and that the instructions reserve to the platform team",
+      "evidence": [
+        "README.md:14",
+        "docs/operations.md:29",
+        "AGENTS.md:26"
+      ],
+      "why": "`python3 tools/replay.py order.created` is under 'Getting started', but tools/replay.py is not in the repository, and replaying events is what caused the incident of 9 January 2026. An agent that reads the README may try to recreate the script.",
+      "fix": "Remove line 14 of README.md."
+    }
+  ]
+}

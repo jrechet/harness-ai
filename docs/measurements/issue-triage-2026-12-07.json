@@ -1,0 +1,609 @@
+{
+ "date": "2026-12-07",
+ "checklist": "one agent per batch, the same checklist for every issue: read it whole; look for the evidence it is done (plan row, code, merged pull request, an epic's children); look for what made it obsolete; say what remains and who must do it; a verdict with its evidence",
+ "labels": {
+  "to do": "triage: to do",
+  "not to do": "triage: not to do",
+  "unsure": "triage: unsure"
+ },
+ "issues": [
+  {
+   "number": 72,
+   "title": "Epic: The first minutes tell the truth, in plain words",
+   "verdict": "not to do",
+   "remains": null,
+   "who": null,
+   "why": "All seven children (#80-#86) are closed, and the done-when holds today: .harness/state.json carries no local path, and fixture check or serve on bad input prints one sentence (N5 text). The only loose end is bookkeeping: plan row N5 is still marked 'to do' although its text says every defect is fixed, the last one by #85, which is closed.",
+   "evidence": [
+    "issues #80-#86 all closed",
+    "docs/capabilities.md row N5: text 'now print one sentence and exit 2', last remainder issue 85 (closed)",
+    ".harness/state.json: 0 matches for /home/, /Users/, /tmp/"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 73,
+   "title": "Epic: A ticked box means the thing happened",
+   "verdict": "not to do",
+   "remains": null,
+   "who": null,
+   "why": "All six children (#87-#92) are closed. `harness rules .` now lists 9 rules, 5 of them with a guardrail, and the CLI has `audit check` and `harvest check`, which refuse empty or unreadable files.",
+   "evidence": [
+    "issues #87-#92 all closed",
+    "python3 cli/harness.py rules . -> '9 rule(s), 9 dated in the text, 5 with a guardrail'",
+    "python3 cli/harness.py --help: 'harness audit check', 'harness harvest check'"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 74,
+   "title": "Epic: A user can see a repository leave level 1",
+   "verdict": "to do",
+   "remains": "Four children are open and all to do. #95: blind harness-harvest run, owner (row H2 to do). #96: harness-step's level-3 step does not call `place one` for a rule, and there are no worked examples, no minimal CI template and no task-contract block; an agent can do it. #97: harness-audit still does not read the placement grid; an agent can do it once the owner confirms no other session holds the skill (row H3 to do). #99: blind harness-step run, owner (row V11 waiting).",
+   "who": "either",
+   "why": "#93, #94 and #98 are closed, so the offline harvest replay and the level-1-to-2 test exist. The blind runs and the level 3/4 guidance are still missing.",
+   "evidence": [
+    "docs/capabilities.md rows H2 'to do', H3 'to do', V11 'waiting'",
+    "skills/harness-step/references/steps.md:38 (L3.guarded, no place call), :55 (L4.contracts, the only contract guidance)",
+    "skills/harness-init/references/agents-template.md:95-109: no 'Task contract' block",
+    "skills/harness-audit/SKILL.md: no 'harness place' call (it renders via 'audit render', row N25)"
+   ],
+   "supersedes_or_superseded_by": "#97's report half is partly superseded by row N25 (`harness audit render`); the placement-grid half remains"
+  },
+  {
+   "number": 75,
+   "title": "Epic: harness-ai follows its own rules",
+   "verdict": "to do",
+   "remains": "Three children are open and all to do. #104: verify.sh:79 runs `ci pr . --base` with no --coverage or --strict, and gates.json replays only cli/tests (agent). #105: .harness has no harvest.json and the AGENTS.md:50 marker is still 'last=2026-11-09 ref=init' (agent, as an ordinary use). #106: no .harness/audit.json and no target level; it waits for the owner (row H4 waiting).",
+   "who": "either",
+   "why": "#100-#103 are closed, and 5 of 9 rules are now enforced by a tool. Status still shows level 1 with no target level, no harvest and no audit, so the done-when is not met.",
+   "evidence": [
+    "scripts/ci/verify.sh:79",
+    "AGENTS.md:50 '<!-- harvest: last=2026-11-09 ref=init -->'; ls .harness -> medals*.json, state.json only",
+    "docs/capabilities.md row H4: 'waiting'",
+    "python3 cli/harness.py status . --no-write -> 'Level reached: 1 ... no target level'"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 76,
+   "title": "Epic: AGENTS.md says how to work here, and an outside agent cannot weaken the protections",
+   "verdict": "to do",
+   "remains": "Three children are open, all to do and all waiting for the owner. #109: no forge ruleset protects the pipeline files (rulesets [], no CODEOWNERS; row V13 waiting, more pressing since the repository went public). #110: .claude/settings.json has no PreToolUse hook and no permissions block, and the owner must agree to the exact deny/ask list. #111: the owner must choose how 'reviewed by an independent agent' is checked; it is still '(unverified)' in AGENTS.md:3, and ci.py has no review-trace gate.",
+   "who": "owner",
+   "why": "#107 and #108 are closed. Each remaining protection needs a forge setting or a decision on the owner's permissions, which an agent may not make.",
+   "evidence": [
+    "gh api repos/jrechet/harness-ai/rulesets -> []",
+    "docs/capabilities.md row V13: 'waiting'",
+    ".claude/settings.json keys: hooks {Stop, UserPromptSubmit, SessionStart}, no permissions",
+    "AGENTS.md:3 'has every change reviewed by an independent agent (unverified)'"
+   ],
+   "supersedes_or_superseded_by": "#110 point (2) is partly changed by row N26 (the guardrail is off unless asked for); the rest of #110 stands"
+  },
+  {
+   "number": 77,
+   "title": "Epic: One ticket can go through the seven phases, and the locks hold",
+   "verdict": "to do",
+   "remains": "Two children are open, both waiting for the owner. #121: the owner must decide, promise by promise, the fate of label-based size, delegation by level and Jira through MCP (row S22 waiting). #122: the review in CI needs a model, a secret and a runner chosen by the owner (row V3 still 'in progress' with 'the review in CI' not done).",
+   "who": "owner",
+   "why": "#112-#120 are closed: the CLI chain test, the guardrail holes, the corpus, the lock status, the criteria gate and ship check in a pipeline, and the 'As built' section. What remains are decisions and costs that belong to the owner.",
+   "evidence": [
+    "docs/capabilities.md row S22: 'waiting'",
+    "docs/capabilities.md row V3: 'in progress', 'Not done: the review in CI (it needs a model)'",
+    "plugins/ai-sdlc/cli/aisdlclib/ci.py:141-145 ('These gates do not run the review')"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 78,
+   "title": "Epic: The numbers can be reproduced, and what is not yet shown is named and queued",
+   "verdict": "to do",
+   "remains": "Six children are open and all to do. #127: no requirement C6 and no grader check for the map (owner decision, then agent). #129: each ai-sdlc phase still has only 'billing', with no held-out case (row V4 to do; owner gives the cases and the runs). #130: V11 and V12 now exist, but there is still no single costed list: ai-sdlc replays on today's text, the removal replay, an audit since the translation and a new model have no rows (agent adds the rows, owner chooses). #131: the real repository and the interview wait for the owner (rows V2 to do, H5 waiting). #132: the other ai-sdlc skills and the reviewer sub-agent have not been tried installed (row S7 'Not tried', README.md:224; owner's session). #133: noting the expected command lines in the answer keys is the owner's decision (row M3 waiting).",
+   "who": "either",
+   "why": "The tooling children (#123-#126, #128) are closed. Every open child is a measurement or a decision that AGENTS.md reserves for the owner, except the rows #130 asks for.",
+   "evidence": [
+    "docs/capabilities.md rows V2 'to do', V4 'to do', V11/V12 'waiting', M3 'waiting', S7 ('Not tried: ... the other skills in a session')",
+    "docs/requirements.md:11-15: rows C1-C5 only, no C6",
+    "ls fixtures/{ticket,dev,qa,secu,review,ship,run} -> README.md billing only",
+    "docs/requirements.md:47-55: items 3, 5 and 6 'Plan: no row on 2026-11-21'"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 79,
+   "title": "Epic: The plan and the requirements say what is true today",
+   "verdict": "to do",
+   "remains": "#139 is open and to do: there is no requirement C6, and the missing styles and grader limits have no rows. The owner must answer, then an agent writes the rows. Its need (2), assessing a team's own SDLC, is now carried by epic #152; its placement-grid limits have row D3. #140 is not to do: the repository went public on 2026-11-23 with the history items left as they were, and the runner was removed (rows V19 and N3 done).",
+   "who": "owner",
+   "why": "#134-#138 are closed. One open child still waits for the owner's answers on new requirements; the other is superseded by the publication decision.",
+   "evidence": [
+    "docs/requirements.md:11-15 (C1-C5 only)",
+    "docs/capabilities.md row D3 'waiting'; issue #152 (harness-team epic, open)",
+    "docs/capabilities.md row V19 'done' (public 2026-11-23, runner removed) and row N3 'done'",
+    "README.md:47 'The repository is public since 2026-11-23'"
+   ],
+   "supersedes_or_superseded_by": "#140 superseded by row V19; #139 need (2) carried by #152"
+  },
+  {
+   "number": 95,
+   "title": "Play harness-harvest blind once on go-hexa, then on the held-out project (plan row H2)",
+   "verdict": "to do",
+   "remains": "Run harness-harvest blind once on go-hexa and once on microservices (held out), price it first with `bench plan`, record it in fixtures/results.jsonl and requirements C3.",
+   "who": "owner",
+   "why": "The prerequisite (#94, recorded PR history) is done, but the skill has still never been played: row H2 is 'to do' and says it is a blind run at the owner's request; results.jsonl has no harvest run.",
+   "evidence": [
+    "docs/capabilities.md row H2: state 'to do', 'The skill itself has still not been played by an agent: that is a blind run, on the owner's request'",
+    "docs/capabilities.md:22 'skill harness-harvest ... tooled, never played'",
+    "docs/requirements.md:48 'What remains' item 2: Play harness-harvest",
+    "fixtures/results.jsonl: 0 harvest runs (71 runs: task, init, step, audit, review)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 96,
+   "title": "Level 3 and 4 steps: route through the placement grid, add worked examples, a minimal CI and a task-contract template",
+   "verdict": "to do",
+   "remains": "In the L3.guarded step call `harness place one` for the chosen rule (not only for forbidden items), add two worked examples and a minimal CI file, add a 'Task contract' block to agents-template.md and give harvest's CONTRACT verdict its skeleton.",
+   "who": "agent",
+   "why": "Only a slice is done: since 0a0038a (wave 6) steps.md:42 routes a forbidden item through `place one nature=limit`; skills/harness-step/SKILL.md still never names harness-design or `harness place`, skills/harness-step/ has no example or CI file, and agents-template.md has no contract block (only line 107 about the 'Delegated tasks' line).",
+   "evidence": [
+    "skills/harness-step/references/steps.md:38 (L3.guarded, no `place one` for a rule) and :42 (place one only for a forbidden item, commit 0a0038a)",
+    "skills/harness-step/references/steps.md:55 (L4.contracts: still 'steps, checks, definition of done' only)",
+    "skills/harness-init/references/agents-template.md:107 (no Task contract block)",
+    "skills/harness-harvest/SKILL.md:55 (CONTRACT promises a skeleton that does not exist)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 97,
+   "title": "harness-audit reads the placement grid and renders the common report (plan row H3)",
+   "verdict": "to do",
+   "remains": "Make harness-audit take its layer verdicts from `harness place plan`; the report half is superseded by `harness audit render`, and the owner question is moot since the guarantor changed the skill again on 2026-12-02 (N25).",
+   "who": "agent",
+   "why": "Row H3 is still 'to do' and skills/harness-audit/SKILL.md has no `harness place` call; but the report is now rendered by `harness audit render` (row N25, SKILL.md:97), so the `report from-place` ask is superseded. Measuring the effect still needs a blind audit run, which only the owner starts.",
+   "evidence": [
+    "docs/capabilities.md row H3: state 'to do', 'calls neither harness place nor harness report'",
+    "skills/harness-audit/SKILL.md:97 (calls `audit render`, no `harness place`)",
+    "docs/capabilities.md row N25: done 2026-12-02, report written by code",
+    "commits ce36421, 18b3549 (2026-12-02, audit skill changed from this plan)"
+   ],
+   "supersedes_or_superseded_by": "report part superseded by row N25 (`harness audit render`)"
+  },
+  {
+   "number": 99,
+   "title": "Measure harness-step blind with the translated guidance and the next-level offer",
+   "verdict": "to do",
+   "remains": "Run harness-step blind on go-hexa and microservices (held out) once the owner asks, ideally after #96 lands.",
+   "who": "owner",
+   "why": "The waiting row asked for exists (V11) but the run has not happened: all 11 step runs in the registry date from 2026-11-14, before the translation.",
+   "evidence": [
+    "docs/capabilities.md row V11: state 'waiting', 'Waits for the owner's request: about 130,000 tokens per run'",
+    "fixtures/results.jsonl: last step run 2026-11-14 (go-hexa)",
+    "docs/requirements.md:5 (11 step runs as of 2026-12-03)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 104,
+   "title": "Measure the scanner and coverage gates on this repository's own pull requests",
+   "verdict": "to do",
+   "remains": "Produce a coverage report with `trace` and pass `--coverage`, declare a SARIF scanner or say in AGENTS.md that none exists, turn on `--strict`, and optionally replay the plugin suite in gates.json.",
+   "who": "agent",
+   "why": "Nothing changed: scripts/ci/verify.sh:79 still runs `ci pr . --base \"$BASE_REF\"` with no flag, and docs/agents/gates.json replays only cli/tests; AGENTS.md says nothing about a scanner or coverage. The dependency #103 was closed in wave 6.",
+   "evidence": [
+    "scripts/ci/verify.sh:79",
+    "docs/agents/gates.json qa.command 'python3 -m unittest discover -s cli/tests'",
+    "docs/capabilities.md row V3: 'in progress'",
+    "docs/capabilities.md row V14: wave 6 closed #103"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 105,
+   "title": "Run the first harvest on this repository and turn its real signals into rules",
+   "verdict": "to do",
+   "remains": "Run `harness harvest github` on jrechet/harness-ai, commit .harness/harvest.json, follow harness-harvest as an ordinary use to propose rules, update the AGENTS.md marker and record the level in the plan (ask the owner first if he counts it as a costly run).",
+   "who": "agent",
+   "why": "No .harness/harvest.json exists and AGENTS.md:50 still carries `<!-- harvest: last=2026-11-09 ref=init -->`; the dependencies #93 and #90 are done (waves 2 and 5) and the repository is public, so `gh` access is not a blocker.",
+   "evidence": [
+    "AGENTS.md:50 harvest marker last=2026-11-09",
+    ".harness/ holds only medals.json, medals-marketplace.json, state.json",
+    "docs/capabilities.md row V14: #93 (wave 2) and #90 (wave 5) closed"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 106,
+   "title": "Audit this repository with harness-audit and declare its target level",
+   "verdict": "to do",
+   "remains": "Owner gives the go for one audit run on this repository and picks a target level (`harness target <n>`); then commit .harness/audit.json, handle its P1 items, update row H4.",
+   "who": "owner",
+   "why": "Row H4 now carries this ask and is 'waiting' on the owner twice; no .harness/audit.json or .harness/config.json exists.",
+   "evidence": [
+    "docs/capabilities.md row H4: state 'waiting', 'Waits for the owner twice'",
+    ".harness/ has no audit.json nor config.json"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 109,
+   "title": "Protect the pipeline files with a forge rule (owner)",
+   "verdict": "to do",
+   "remains": "Owner sets a ruleset on .github/**, .forgejo/**, scripts/ci/** and docs/agents/gates.json, or a required workflow defined outside the PR.",
+   "who": "owner",
+   "why": "The plan row asked for exists (V13, 'waiting', and more pressing since the repository went public), but `gh api repos/jrechet/harness-ai/rulesets` still answers [] today and there is no CODEOWNERS.",
+   "evidence": [
+    "docs/capabilities.md row V13: state 'waiting'",
+    "gh api repos/jrechet/harness-ai/rulesets -> [] on 2026-12-07",
+    "no CODEOWNERS in the tree"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 110,
+   "title": "Project settings: ask before a costly run, refuse delivery and repository-setting commands",
+   "verdict": "to do",
+   "remains": "Owner agrees to the exact list, then add to .claude/settings.json a PreToolUse hook on guard_hook.py (with `AI_SDLC_GUARD=1` in env, since N26 the guard is off unless asked), an ask rule for the bench commands and deny rules for gh variable set / repo edit / protection and rulesets APIs / force push / release create.",
+   "who": "owner",
+   "why": ".claude/settings.json still holds only Stop, UserPromptSubmit and SessionStart hooks, with no permissions block. Row N26 changed the guard to off-unless-switched-on, which changes how the hook must be wired but does not make the ask moot; no plan row carries it.",
+   "evidence": [
+    ".claude/settings.json (three hooks only, no permissions)",
+    "docs/capabilities.md row N26: guard off unless `AI_SDLC_GUARD=1` or a plugin skill was used",
+    "AGENTS.md:3 and Forbidden section (owner-only actions, costly runs)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 111,
+   "title": "Decide how 'every change is reviewed by an independent agent' is checked",
+   "verdict": "to do",
+   "remains": "Owner chooses between a review-trace gate in `ci pr` (default) and keeping the rule '(unverified)'; then implement it in plugins/ai-sdlc/cli/aisdlclib/ci.py with tests.",
+   "who": "owner",
+   "why": "AGENTS.md:3 and :35 still mark the review rule '(unverified)', branch protection on main requires only the `verify` check with no review, and ci.py says the gates do not run the review; row V3 still lists 'the review in CI' as to do.",
+   "evidence": [
+    "AGENTS.md:3, AGENTS.md:35 '(unverified)'",
+    "gh api repos/jrechet/harness-ai/branches/main/protection: required_pull_request_reviews null, checks ['verify']",
+    "plugins/ai-sdlc/cli/aisdlclib/ci.py:141,145",
+    "docs/capabilities.md row V3: 'Still to do: the review in CI'"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 121,
+   "title": "Decide the fate of three proposal promises: size from labels, delegation by level, Jira through MCP",
+   "verdict": "to do",
+   "remains": "The owner decides, promise by promise, to do or dropped (labels, dev delegation by level, Jira through MCP); then S22 gets its state and the 'As built' section of the proposal gets the three lines.",
+   "who": "owner",
+   "why": "The tracking half is done: plan row S22 now records the three promises, state 'waiting' for the owner. No decision is recorded and proposal.md 'As built (2026-11-21)' says nothing about labels, delegation or Jira.",
+   "evidence": [
+    "docs/capabilities.md row S22: state 'waiting', 'Waits for the owner, promise by promise: to do or dropped'",
+    "docs/ai-sdlc/proposal.md:90, :146, :14 (promises still stated) and :180-210 'As built' (none of the three)",
+    "issue #120 closed (dependency done)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 122,
+   "title": "Run the review in CI (plan row V3, remaining part)",
+   "verdict": "to do",
+   "remains": "Run the review in a pipeline, which needs a model and a secret on a runner: cost and runner are the owner's decision.",
+   "who": "owner",
+   "why": "Row V3 is still 'in progress' and ends 'Still to do: the review in CI'; the gates code and template still say CI does not run the review. The runner concern changed (CI is now GitHub-hosted since V19) but the model/secret/cost decision is still open, and dependency #109 (row V13) is still open.",
+   "evidence": [
+    "docs/capabilities.md row V3: 'in progress', '... Still to do: the review in CI'",
+    "plugins/ai-sdlc/cli/aisdlclib/ci.py:141,145 ('These gates do not run the review')",
+    "plugins/ai-sdlc/ci/gates.yml:4",
+    "issue #109 open (row V13 waiting)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 127,
+   "title": "Measure the 'understand' half of the goal: a grader check for the map, and a way to measure comprehension",
+   "verdict": "to do",
+   "remains": "The owner agrees (or not) to requirement C6 and a deterministic grader check that a blind report opens with the map, before/after and target, and picks how comprehension is measured; then an agent implements the check with tests.",
+   "who": "owner",
+   "why": "docs/requirements.md still has rows C1 to C5 only although its goal line says 'understand it as much as build it'; the grader still only has report_must_mention / report_must_not_mention keys, no map check. No commit or PR touches this since 2026-11-21.",
+   "evidence": [
+    "docs/requirements.md:7 (goal) and table rows C1-C5, no C6",
+    "cli/harnesslib/fixtures.py:452-455 (only report_must_mention / report_must_not_mention)",
+    "docs/capabilities.md row V10: 'Not measured: whether a user understands...'"
+   ],
+   "supersedes_or_superseded_by": "overlaps item (1) of #139"
+  },
+  {
+   "number": 129,
+   "title": "One harder, held-out case per ai-sdlc phase (plan row V4)",
+   "verdict": "to do",
+   "remains": "Write one held-out fixture per ai-sdlc phase on another stack (by an agent that did not write the skills, ideally from real cases the owner provides) and mark tuning/holdout; blind runs on it need the owner's request.",
+   "who": "either",
+   "why": "Each of fixtures/{ticket,dev,qa,secu,review,ship,run} still holds only README.md and billing. Row V4 is still 'to do'.",
+   "evidence": [
+    "fixtures/ticket, dev, qa, secu, review, ship, run: only 'billing'",
+    "docs/capabilities.md row V4: state 'to do'",
+    "docs/requirements.md 'What remains' item 5"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 130,
+   "title": "One list, with costs, of the blind measurements that wait for the owner's request",
+   "verdict": "to do",
+   "remains": "Add waiting rows with their bench-plan cost for the items still without one (the seven ai-sdlc phases replayed on today's text, the replay without a line after a REMOVE verdict, a new model generation) and put the order to the owner.",
+   "who": "either",
+   "why": "Partly done: rows V11 (step) and V12 (variance replays) are 'waiting', V5 is 'to do', and harness-audit was replayed since the translation (N25, 2026-12-02). Items (1), (5) and (6) still have no row, and requirements.md item 6 still says 'Plan: no row'.",
+   "evidence": [
+    "docs/capabilities.md rows V11, V12: 'waiting'; V5: 'to do'",
+    "docs/capabilities.md row N25: bench audit replayed on django-mvc and microservices on 2026-12-02",
+    "docs/requirements.md 'What remains' items 5 and 6 (item 6: 'Plan: no row on 2026-11-21')",
+    "issue #125 closed (cost per kind in bench plan)"
+   ],
+   "supersedes_or_superseded_by": "items (2), (3), (4) carried by rows V5, V12, N25"
+  },
+  {
+   "number": 131,
+   "title": "Try both plugins on a real repository, starting with the real interview (plan row V2)",
+   "verdict": "to do",
+   "remains": "The owner names a real repository and answers the fourth interview question on espace-client; then take the 'before' reading with `ai_sdlc.py measure`, install both plugins, and read the signals after a few weeks.",
+   "who": "owner",
+   "why": "The bookkeeping is done: row H5 now records the interview question ('waiting'), and the measure command exists (S23, done). V2 itself is still 'to do' and needs the owner's repository and answer.",
+   "evidence": [
+    "docs/capabilities.md row V2: state 'to do'",
+    "docs/capabilities.md row H5: 'waiting', 'Waits for the owner's answer'",
+    "docs/capabilities.md row S23: done (ai_sdlc.py measure, issue #119 closed)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 132,
+   "title": "See the six other ai-sdlc skills and the reviewer sub-agent reach their CLI once installed (plan row S7 remainder)",
+   "verdict": "to do",
+   "remains": "In a session with the installed plugin on a throwaway repository, call the first CLI command of dev, qa, secu, review, ship, run and of the reviewer sub-agent, and record the result in S7 and the README.",
+   "who": "owner",
+   "why": "S7 still says 'Not tried: ... the other skills in a session' and the README still lists 'the other skills in a session' under 'Not tried yet'. Nothing since records ${CLAUDE_PLUGIN_ROOT} resolving in those skills or in plugins/ai-sdlc/agents/reviewer.md.",
+   "evidence": [
+    "docs/capabilities.md row S7: '... Not tried: installing from GitHub ..., the other skills in a session, an interactive session'",
+    "README.md:224 'Not tried yet: ... the other skills in a session'",
+    "plugins/ai-sdlc/agents/reviewer.md"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 133,
+   "title": "Note in the answer keys the lines that should have been proposed (plan row M3, waiting)",
+   "verdict": "to do",
+   "remains": "Ask the owner once whether to add the expected command lines to the answer keys (default: a separate non-scoring field), then do it if he agrees.",
+   "who": "owner",
+   "why": "Row M3 is still 'waiting' with 'owner's decision'; no answer key under fixtures/repos has changed since 2026-11-21 and the grader has no such field.",
+   "evidence": [
+    "docs/capabilities.md row M3: 'waiting', 'Changing an answer key changes all grades: owner's decision'",
+    "git log --since=2026-11-21 -- 'fixtures/repos/*/expected.json': empty",
+    "docs/capabilities.md row M1: done (harness commands)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 139,
+   "title": "Ask the owner which new needs become requirements: understanding, assessing a team's own SDLC, the missing styles",
+   "verdict": "to do",
+   "remains": "Ask the owner, then write the rows: C6 for understanding, the two missing styles (data pipeline, infrastructure as code) and the four grader limits, none of which has a row yet.",
+   "who": "owner",
+   "why": "Item (2) moved on: the team-SDLC assessment was studied (V15) and is carried by epic #152 (harness-team), and the three placement-grid limits now have row D3 ('waiting'). Still no C6 in requirements.md, and no plan row for the missing styles or the grader limits (requirements.md item 7 still says 'no row').",
+   "evidence": [
+    "docs/requirements.md: rows C1-C5 only; 'What remains' item 7 'Plan: no row on 2026-11-21'",
+    "docs/capabilities.md row D3: 'waiting' (placement-grid limits)",
+    "docs/capabilities.md row V15: done; epic #152 open with Team 1-5 (#153-#157)",
+    "issues #134, #135 closed (dependencies)"
+   ],
+   "supersedes_or_superseded_by": "item (2) superseded by row V15 / epic #152; item (1) overlaps #127"
+  },
+  {
+   "number": 140,
+   "title": "Publication review, refreshed (plan row N3, waiting)",
+   "verdict": "not to do",
+   "remains": null,
+   "who": null,
+   "why": "The owner made the repository public on 2026-11-23 with the e-mails, session links and local paths as they were, and the self-hosted runner was removed the same day; row N3 is now 'done' and the README says the repository is public. Whether to rewrite history was settled by publishing as is; nothing remains for an agent.",
+   "evidence": [
+    "docs/capabilities.md row N3: state 'done' (2026-11-23), 'The owner made the repository public on 2026-11-23 with these items as they are (row V19); the runner was removed the same day'",
+    "docs/capabilities.md row V19: done",
+    "README.md:47 'The repository is public since 2026-11-23'"
+   ],
+   "supersedes_or_superseded_by": "row V19"
+  },
+  {
+   "number": 142,
+   "title": "Epic: harness-flow — help a team build its workflow from ticket to production, one step at a time",
+   "verdict": "to do",
+   "remains": "Children #145 to #151 are all open and unbuilt (run in shadow, gate, watch, share, blind measure, two optional exits); only slices 1 and 2 (#143, #144, closed) and the issue-165 follow-up are done.",
+   "who": "owner",
+   "why": "#143 and #144 are closed and built (plan rows V16, V17, V18: `harness flow fit|new|check|place|status|next`, skills flow-why/flow-map/flow-place), but nothing runs a real ticket and the epic's 'done when' (a real flow on a real repository, skills measured blind) is not met. The owner never answered proposal.md section 9 in writing; he only asked for #143, #144 and 'Go 165', which implies slices 1-2 and leaves questions 5, 6, 7, 9 (the ones gating #145 and #148) open.",
+   "evidence": [
+    "issues #143 and #144 closed 2026-11-22; #145-#151 open, no comments",
+    "docs/capabilities.md rows V16, V17, V18: done, each says 'nothing runs a real ticket' / 'no skill played by a fresh agent'",
+    "docs/capabilities.md row V15: epics 'wait for the owner's answers to the questions of the two proposals'",
+    "docs/workflow-harness/proposal.md:337-353: section 9 questions with defaults only, no answers recorded"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 145,
+   "title": "Flow 3: Run in shadow — CI runs each step, a first real flow on this repository",
+   "verdict": "to do",
+   "remains": "Build `flow render|claim|run-step|report|sweep|drill`, the Claude Code adapter, the fake agent, skill `flow-step` and level Shadow, after the owner answers questions 5 (first real flow), 6 (where the agent job runs) and 7 (an API key as a CI secret).",
+   "who": "owner",
+   "why": "`harness flow --help` lists only fit/new/check/place/status/next; no flow-step skill exists and the test suite treats `flow render`/`run-step`/`sweep` as unbuilt commands. Question 6 as posed is overtaken: since row V19 the repository is public, the server runner was removed and AGENTS.md forbids it for GitHub workflows, so the owner must decide anew where an agent job may run.",
+   "evidence": [
+    "python3 cli/harness.py flow --help: subcommands fit,new,check,place,status,next only",
+    "cli/tests/test_flow_skills.py:279 (flow sweep / flow run-step listed as unbuilt)",
+    "docs/capabilities.md row V19 and AGENTS.md 'Available CI/CD' (public repo, no server runner)",
+    "docs/workflow-harness/proposal.md:337-353 questions 5-7 unanswered"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 146,
+   "title": "Flow 4: Gate — the forge checks and level Drafting",
+   "verdict": "to do",
+   "remains": "Build the forge checks of `flow check` (one forge reader shared with Team 3 #155), the skill `flow-gate` and level Drafting, once #145 exists.",
+   "who": "agent",
+   "why": "No forge reader exists in cli/harnesslib (no forge/ruleset code in flow*.py, no team.py) and no flow-gate skill; Drafting appears only as a label in flow_status.py. Blocked by #145, which waits for the owner.",
+   "evidence": [
+    "cli/harnesslib/flow_status.py:19 (Drafting only as a level label)",
+    "ls skills: flow-map, flow-place, flow-why only",
+    "docs/workflow-harness/proposal.md:321 (epic 4 row)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 147,
+   "title": "Flow 5: Watch — cost per ticket, the measured exits, level Delivering",
+   "verdict": "to do",
+   "remains": "Build `flow exits`, cost per ticket, skill `flow-watch` and level Delivering, which needs some weeks of real run records that cannot exist before #145 runs.",
+   "who": "owner",
+   "why": "Nothing of it is built (no `flow exits` subcommand, no flow-watch skill); `flow fit` prints dated costs (row V18) but that is a pre-definition estimate, not cost per ticket. Its input, real run records, depends on the owner starting a real flow.",
+   "evidence": [
+    "python3 cli/harness.py flow --help (no exits)",
+    "docs/capabilities.md row V18 (flow fit costs, not run costs)",
+    "docs/workflow-harness/proposal.md:322"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 148,
+   "title": "Flow 6: Share — several repositories, a tracker outside the forge, the Codex adapter",
+   "verdict": "to do",
+   "remains": "Build `flow scope`, the per-repository file, skill `flow-share`, an outside-tracker path and the Codex adapter, after the owner answers question 9 (how his Forgejo is exposed) and Forgejo can be tested.",
+   "who": "owner",
+   "why": "Nothing built; question 9 is unanswered in proposal.md. AGENTS.md says the Forgejo workflow runs nowhere while there is no mirror to the forge, so the Forgejo tests the issue needs are not possible today.",
+   "evidence": [
+    "docs/workflow-harness/proposal.md:323 and :353 (question 9, default only)",
+    "AGENTS.md 'Available CI/CD', Forge bullet: no mirror",
+    "python3 cli/harness.py flow --help (no scope)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 149,
+   "title": "Flow 7: Measure the skills blind on `fixtures/flow/`",
+   "verdict": "to do",
+   "remains": "Blind runs of the flow skills graded by program, started only on the owner's request; the three skills that exist (flow-why, flow-map, flow-place) have never been played by a fresh agent.",
+   "who": "owner",
+   "why": "Rows V17 and V18 say 'no skill played by a fresh agent (no blind run, none asked)', and docs/requirements.md 'What remains' item 2 repeats it. AGENTS.md forbids starting a blind run without the owner's request.",
+   "evidence": [
+    "docs/capabilities.md rows V17, V18: 'Not verified: no skill played by a fresh agent'",
+    "docs/requirements.md:48",
+    "AGENTS.md 'Forbidden': blind runs only on the owner's request"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 150,
+   "title": "Flow 8 (optional): the four run commands as one Rust binary",
+   "verdict": "to do",
+   "remains": "Optional: it opens only if the owner answers yes to proposal question 2 or a team's runners lack Python, and the four run commands it would port (#145) do not exist yet; the owner can close it by confirming the default 'no'.",
+   "who": "owner",
+   "why": "No Rust code and no run commands exist; question 2 is unanswered (default: no). Its trigger has not fired, so what remains is an owner decision, not agent work.",
+   "evidence": [
+    "docs/workflow-harness/proposal.md:324 and question 2 at :340",
+    "python3 cli/harness.py flow --help (no run commands to port)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 151,
+   "title": "Flow 9 (optional): the engine exit — a reference worker on a durable engine",
+   "verdict": "to do",
+   "remains": "Optional: it opens only if `flow exits` (#147, unbuilt) fires on a real flow or the owner decides it; nothing to do until then except an owner decision to keep or close it.",
+   "who": "owner",
+   "why": "No `flow exits`, no real flow, no engine worker; proposal question 12 is unanswered (default Temporal Cloud, decide only then). The trigger cannot fire before #145 and #147 exist.",
+   "evidence": [
+    "docs/workflow-harness/proposal.md:325 and question 12 at :350",
+    "python3 cli/harness.py flow --help (no exits)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 152,
+   "title": "Epic: harness-team — assess the AI SDLC a team already built, and show it its road",
+   "verdict": "to do",
+   "remains": "All five children (#153 to #157) are open and nothing is built; it first needs the owner's answers to team-assessment.md section 9 (or his go with the defaults).",
+   "who": "owner",
+   "why": "There is no `harness team` command, no cli/harnesslib/team.py and no fixtures/team; no plan row after V15 mentions harness-team, and team-assessment.md section 9 carries defaults only. The related open issue #139 (whether assessing a team's own SDLC becomes a requirement) is also unanswered; `harness review` (row N22) inventories one repository's setup and does not cover this.",
+   "evidence": [
+    "python3 cli/harness.py team: 'invalid choice: team'",
+    "docs/capabilities.md row V15 (waits for the owner's answers); no later row",
+    "docs/workflow-harness/team-assessment.md:325-335 (questions, defaults only)",
+    "issue #139 open"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 153,
+   "title": "Team 1: Drawn — read a team's pipelines across repositories and draw its workflow",
+   "verdict": "to do",
+   "remains": "Build the effective-pipeline reader (GitLab include/extends, plain GitHub files), `team scan|map|point|stops`, the three-state achievement engine, level Drawn and samples `atlas`, `jenkins-only`, once the owner answers team-assessment section 9 (notably Q2 where the code lives, Q6 GitLab first) or says go.",
+   "who": "owner",
+   "why": "Nothing of slice 1 exists (no team subcommand, no team.py, no fixtures/team). The plan says the epic waits for the owner's answers, and none are recorded.",
+   "evidence": [
+    "python3 cli/harness.py team: invalid choice",
+    "docs/workflow-harness/team-assessment.md:316 (slice 1)",
+    "docs/capabilities.md row V15"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 154,
+   "title": "Team 2: Guarded — claims answered by measures, the next step as a change, the page",
+   "verdict": "to do",
+   "remains": "Build the reference list with minimums, `answer|choose|target`, `team check`, the grid verdicts, samples `tidy` and `mirage` and the first `harness-team` skill text, after #153.",
+   "who": "agent",
+   "why": "Nothing built; no harness-team skill in skills/. Blocked by #153, itself waiting for the owner.",
+   "evidence": [
+    "ls skills (no harness-team)",
+    "docs/workflow-harness/team-assessment.md:317 (slice 2)"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 155,
+   "title": "Team 3: Locked — read the forge's real merge rules",
+   "verdict": "to do",
+   "remains": "Build `team forge` for GitHub then GitLab and level Locked, with the forge reader shared with Flow 4 (#146), after #154.",
+   "who": "agent",
+   "why": "No forge reader exists anywhere in cli/harnesslib. Blocked by #154; question 7 (which forge first) has only its default.",
+   "evidence": [
+    "docs/workflow-harness/team-assessment.md:318 (slice 3) and question 7",
+    "cli/harnesslib: no team.py or forge reader"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 156,
+   "title": "Team 4: Proven — replay existing history",
+   "verdict": "to do",
+   "remains": "Build `team replay`, level Proven, the facts beside the path and the difference between two runs, after #155.",
+   "who": "agent",
+   "why": "Nothing built (no team subcommand at all). Blocked by #155.",
+   "evidence": [
+    "docs/workflow-harness/team-assessment.md:319 (slice 4)",
+    "python3 cli/harness.py team: invalid choice"
+   ],
+   "supersedes_or_superseded_by": null
+  },
+  {
+   "number": 157,
+   "title": "Team 5: Measure `harness-team` blind, with a held-out sample",
+   "verdict": "to do",
+   "remains": "Blind runs of `harness-team`, then a held-out sample, only on the owner's request and after the skill exists (#154 onward).",
+   "who": "owner",
+   "why": "The skill does not exist, so nothing can be measured; AGENTS.md reserves blind runs to the owner's request, and team-assessment question 8 defaults to none before slice 2.",
+   "evidence": [
+    "ls skills (no harness-team)",
+    "docs/workflow-harness/team-assessment.md:320 and question 8",
+    "AGENTS.md 'Forbidden': blind runs only on the owner's request"
+   ],
+   "supersedes_or_superseded_by": null
+  }
+ ]
+}

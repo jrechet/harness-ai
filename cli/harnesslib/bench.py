@@ -46,7 +46,7 @@ ARMS = ("bare", "asis", "harness")
 # The audit, init and review figures are held to the recorded runs by a test of cli/tests/test_bench.py, on
 # purpose: a costlier recorded blind run turns the suite red until the figure, this comment and
 # docs/requirements.md follow.
-#   review: the highest of the 8 `*review-blind*` runs of 2026-12-02 and 2026-12-03 (53,025 to 95,904), rounded up. It is held
+#   review: the highest of the 10 `*review-blind*` runs of 2026-12-02 to 2026-12-07 (53,025 to 95,904), rounded up. It is held
 #          to the recorded runs by the same test.
 COST = {"audit": 145_000, "init": 105_000, "task": 75_000, "step": 90_000, "review": 100_000}
 # Which blind runs can tell that a skill's text changed. A path under `skills/` that is in no row has no
