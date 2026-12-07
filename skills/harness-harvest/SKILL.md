@@ -52,7 +52,7 @@ One verdict per candidate:
 | **ADD** | New rule, justified, not checkable today | The line under "Rules" with why, link, `(unverified)` and its date `[YYYY-MM]` |
 | **SHORTEN** | Existing rule now covered by a guardrail | The rule reduced to a pointer line |
 | **REMOVE** | Rule without evidence for two harvests or six months, or contradicted by practice | The deletion, with the reason in the commit message. If only the owner knows it is outdated: ASK, not REMOVE |
-| **CONTRACT** | Recurring task without a contract | A skeleton `.claude/skills/<task>/SKILL.md` |
+| **CONTRACT** | Recurring task without a contract | A skeleton `.claude/skills/<task>/SKILL.md`, from the "Task contract" block of `skills/harness-init/references/agents-template.md` |
 | **ASK** | Real signal but the rule cannot be stated | A question in the PR description, no file change |
 
 What never becomes a candidate: a convention guessed from the code without an incident, a rule a recent model already applies, a preference of a single reviewer expressed once without `rule:`.

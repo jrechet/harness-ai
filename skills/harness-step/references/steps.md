@@ -34,8 +34,8 @@ One rule at a time. Prefer the one that has an incident, then the one whose chec
 
 | Check | The step | Cost | Done when |
 |---|---|---|---|
-| `L3.ci` | Propose a minimal CI that runs the confirmed commands of AGENTS.md | A workflow | A workflow exists and has run green |
-| `L3.guarded` | Take **one** `(unverified)` rule and have a tool enforce it: an option of a linter already there, a test, a script called by the CI. Then reduce the rule to its "Enforced by" line | Guardrail code, from one config line to a tested script | The guardrail has been **seen red** on a violation, then green |
+| `L3.ci` | Propose a minimal CI that runs the confirmed commands of AGENTS.md: the file in `level3-examples.md`, section 3 | A workflow | A workflow exists and has run green |
+| `L3.guarded` | Take **one** `(unverified)` rule. Ask where it belongs: `python3 "${CLAUDE_PLUGIN_ROOT}/cli/harness.py" place one nature=rule incident=<yes\|forget\|no> checkable=<yes\|no> bypass_rule=<dev\|agent\|release\|team>`, the answers from the rule and the owner, and tell the user the where and the why it prints, in its words. Then have that tool enforce it (worked examples in `level3-examples.md`) and reduce the rule to its "Enforced by" line. With `incident=no` the grid asks `scope` instead: answer it. A rule `place one` keeps as a sentence stays one, and the step takes the next `(unverified)` rule | Guardrail code, from one config line to a tested script | The guardrail has been **seen red** on a violation, then green |
 | `L3.justified` | Ask why for the rules that do not say it. Without an answer: "no known incident", or removal | Questions | Half the rules say why |
 | `L3.audit` | Run harness-audit, write its JSON to `.harness/audit.json`. If a P1 remains: the next step will be to handle it | An audit to review | An audit exists with no open P1 |
 
@@ -52,7 +52,7 @@ Three things learned on real repositories:
 |---|---|---|---|
 | `L4.mode` | Ask whether the team wants to switch to delegation. In assistance, this level is not a target | One question | Mode delegation |
 | `L4.process` | Three questions: when to stop and ask, when a task is done, what to do with a red CI or a flaky test. Test each stop case against the task the team wants to delegate: a case it meets every time makes it impossible to delegate. Have it made precise before writing it, for example adding a migration versus modifying one. Write the "Step 4" block | Three questions, and one more if a stop case is too broad | The section exists, and the task to delegate can go to the end without hitting a stop case |
-| `L4.contracts` | Ask for the first repetitive task to hand over. Write its contract `.claude/skills/<task>/SKILL.md`: steps, checks, definition of done. Only then the "Delegated tasks" line | One question, a short file | The contract exists and is cited |
+| `L4.contracts` | Ask for the first repetitive task to hand over. Write its contract `.claude/skills/<task>/SKILL.md` from the "Task contract" block of `skills/harness-init/references/agents-template.md`: when to use it, the steps, each mandatory step as a command, the definition of done, the stop cases. Where a piece of it belongs (a command, the text, a hook) is harness-design's question: hand that part over to it. Only then the "Delegated tasks" line | One question, a short file | The contract exists and is cited |
 | `L4.clean_prs` | Run harness-harvest on a window that contains agent PRs. Each after-the-fact correction is a missing rule or guardrail: the step is to handle one | PRs to observe | A harvest without after-the-fact corrections |
 | `L4.cut_the_agent` | In the last audit, take the first step that exists only in a prompt and push it into a script or workflow | Code | The audit's test passes |
 

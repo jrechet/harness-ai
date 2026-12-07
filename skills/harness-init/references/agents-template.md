@@ -106,4 +106,27 @@ Before "Maintaining this file":
 
 A "Delegated tasks" line is only written in the step that creates the contract: `harness status` reports a contract cited without a `SKILL.md`.
 
+### Task contract
+
+The contract of one delegated task, in `.claude/skills/<task>/SKILL.md`. It is also the skeleton harness-harvest's CONTRACT verdict proposes. A mandatory step is a command that fails when the step was not done, not a sentence.
+
+```markdown
+---
+name: <task>
+description: <What the task does, in one sentence.> Use when <the request that starts it>. Do not use for <the neighbouring task it is confused with>.
+---
+
+# <Task>
+
+## Steps
+1. <step> — `<command that does it, or checks it was done>`
+2. <step> — `<command>`
+
+## Done when
+- <a fact a command can show: CI green, the file exists, the check passes>
+
+## Stop and ask when
+- <a case this task meets rarely, never one it meets every time>
+```
+
 In assistance, these two sections do not exist, unless a specific task is already delegated.
