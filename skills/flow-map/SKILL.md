@@ -19,7 +19,7 @@ Three rules that are not negotiable:
 - **Plan**: 1. see the reference flow and where your repository stands · 2. five questions, asked once (six from a skill) · 3. write the file · 4. put your names in it · 5. check it until it holds · 6. show the result.
 - **Where we are**: the reference flow, and the repository's level (step 1).
 - **Where we are going**: `.harness/flow/<name>.json`, checked, and its map with your names. Still on paper.
-- **Now**: what you do next, and that five questions follow.
+- **Now**: what you do next, and that the questions follow (five, six from a skill).
 
 **Ask with context.** For each question: why you ask, what the answer changes in the file, the options in plain words, the default and what taking it means. One decision per question, the five in one message (from a skill, the premise question of the section below joins them); one exception: when the request names no ticket type, that question is asked alone, first (step 2).
 
