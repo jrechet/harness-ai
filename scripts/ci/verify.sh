@@ -48,16 +48,30 @@ else
 fi
 unset HARNESS_SELFTEST
 
+# On a pull request the two suites also record which lines of the two command lines they execute
+# (coverage.py, standard library, Python 3.12 or later): the gates below then say whether the added lines
+# are tested. The collector is this script's own copy, the target branch's when GATES_FROM is set.
+covdir=""
+if [ -n "${BASE_REF:-}" ] && [ -f "$here/coverage.py" ] \
+   && python3 -c 'import sys; sys.exit(0 if hasattr(sys, "monitoring") else 1)'; then
+  covdir="$(mktemp -d 2>/dev/null)" || covdir=""     # no temporary folder: the suites run unmeasured
+fi
+run_tests() {
+  if [ -n "$covdir" ]; then python3 "$here/coverage.py" --hits "$covdir/hits" -- "$@"; else "$@"; fi
+}
+
 echo "== Tests of the harness CLI"
 if [ -n "$selftest_skipped" ]; then
   echo "selftest skipped: $selftest_skipped"
-  python3 -m unittest discover -s cli/tests
+  run_tests python3 -m unittest discover -s cli/tests
 else
-  HARNESS_SELFTEST=1 python3 -m unittest discover -s cli/tests
+  HARNESS_SELFTEST=1; export HARNESS_SELFTEST     # for this suite only: unset right after
+  run_tests python3 -m unittest discover -s cli/tests
+  unset HARNESS_SELFTEST
 fi
 
 echo "== Tests of the ai-sdlc plugin"
-python3 -m unittest discover -s plugins/ai-sdlc/cli/tests
+run_tests python3 -m unittest discover -s plugins/ai-sdlc/cli/tests
 
 if [ -n "${BASE_REF:-}" ]; then
   echo "== The progress plan follows the change"
@@ -76,5 +90,10 @@ if [ -n "${BASE_REF:-}" ]; then
   else
     echo "== Gates of the pull request, run with the code of the pull request (the target branch does not carry them yet)"
   fi
-  python3 "$gates" ci pr . --base "$BASE_REF"
+  # no process measured, no report: the coverage gate then says it is unmeasured instead of failing on it
+  if [ -n "$covdir" ] && python3 "$here/coverage.py" --from "$covdir/hits" --out "$covdir/report.lcov"; then
+    python3 "$gates" ci pr . --base "$BASE_REF" --coverage "$covdir/report.lcov"
+  else
+    python3 "$gates" ci pr . --base "$BASE_REF"
+  fi
 fi

@@ -64,6 +64,32 @@ class SelftestInVerifyScriptTests(unittest.TestCase):
         self.assertEqual(sorted(suites), sorted((HARNESS_SUITE, PLUGIN_SUITE)), calls)
         return done.stdout, suites
 
+    def run_on_a_pull_request(self, tmpdir: str | None) -> list[str]:
+        """Runs the script as on a pull request; returns the arguments each `python3` call was given."""
+        if tmpdir is not None:
+            self.tool("mktemp", f"#!/bin/sh\necho {tmpdir}\n")
+        done = subprocess.run([SHELL, SCRIPT], cwd=ROOT, capture_output=True, text=True, timeout=SCRIPT_TIMEOUT_SECONDS,
+                              env={"PATH": self.bin, "CALLS": self.calls, "BASE_REF": "origin/main", "HARNESS_SELFTEST": "0"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(self.calls, encoding="utf-8") as fh:
+            return [line.rstrip("\n").split("|", 1)[1] for line in fh]
+
+    def test_on_a_pull_request_the_suites_record_their_lines_and_the_gates_read_them(self):
+        calls = self.run_on_a_pull_request("/cov")
+        coverage = os.path.join("scripts", "ci", "coverage.py")
+        for suite in (HARNESS_SUITE, PLUGIN_SUITE):
+            with self.subTest(suite=suite):
+                self.assertTrue(any(c.endswith(f"coverage.py --hits /cov/hits -- python3 -m unittest {suite}") for c in calls), calls)
+        self.assertTrue(any(c.endswith("coverage.py --from /cov/hits --out /cov/report.lcov") for c in calls), calls)
+        self.assertTrue(any("ci pr . --base origin/main --coverage /cov/report.lcov" in c for c in calls), calls)
+        self.assertTrue(all(coverage in c for c in calls if "--hits" in c))
+
+    def test_without_a_temporary_folder_the_suites_run_unmeasured_and_the_gates_still_run(self):
+        calls = self.run_on_a_pull_request(None)
+        self.assertFalse(any("coverage.py" in c for c in calls), calls)
+        self.assertTrue(any(c.endswith(f"-m unittest {HARNESS_SUITE}") for c in calls), calls)
+        self.assertTrue(any(c.endswith("ci pr . --base origin/main") for c in calls), calls)
+
     def test_the_selftests_are_replayed_when_go_and_npm_are_on_the_runner(self):
         self.tool("go")
         self.tool("npm")
