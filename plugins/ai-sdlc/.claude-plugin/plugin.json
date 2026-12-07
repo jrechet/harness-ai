@@ -1,6 +1,5 @@
 {
   "name": "ai-sdlc",
-  "version": "0.11.0",
   "description": "The phases of the development cycle assisted by an agent, from ticket to production: a shared base that each team completes in its repository. Available phases: ticket, dev, qa, secu, review, ship and run.",
   "author": {
     "name": "jrechet"

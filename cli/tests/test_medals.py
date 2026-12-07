@@ -337,6 +337,18 @@ class MarketplaceTests(RepoCase):
         self.plugin("Does things. Use when someone asks for X. Do not use for Y.")
         self.assertEqual(self.medal()["medal"]["rank"], 3)   # without code, nothing to test: gold follows
 
+    def test_a_plugin_that_leaves_its_version_out_follows_its_commits_and_stays_installable(self):
+        # A version written in the manifest keeps every installed copy until the string changes;
+        # left out, the commit is the version. The medal asks for neither.
+        self.plugin("Does things.")
+        self.write("p/.claude-plugin/plugin.json", json.dumps({"name": "p", "description": "d"}))
+        got = {s["id"]: s["passed"] for s in medals.evaluate_marketplace(self.repo)["successes"]}
+        self.assertTrue(got["M1.identity"])
+        self.assertEqual(self.medal()["medal"]["id"], "bronze")
+        self.write("p/.claude-plugin/plugin.json", json.dumps({"name": "p"}))
+        got = {s["id"]: s["passed"] for s in medals.evaluate_marketplace(self.repo)["successes"]}
+        self.assertFalse(got["M1.identity"])
+
     def test_code_without_tests_stops_at_silver_and_a_source_outside_the_repo_is_not_followed(self):
         self.plugin("Use when someone asks for X. Do not use for Y.")
         self.write("p/cli/tool.py", "x = 1\n")
