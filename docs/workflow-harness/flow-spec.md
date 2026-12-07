@@ -91,9 +91,9 @@ A complete small example, used by the worked examples of section 3. It passes `f
                       "ci_stale": {"to": "ci_wait"}}}}}
 ```
 
-### The two templates
+### The templates
 
-`flow new` writes them; the fixtures replay events on them, so their states, events, caps and writes are fixed here. Read a cell `event → target [stop point] (reason)`. In both: every `code` and `agent` state has `survives: restart`, `units: one`, `repositories: one`; every `agent` state has `weak_model: no`; every `gate` has a `judge` and `deadline_hours` 72, and no `can_judge` (section 12.1: the team answers, not the template); `ci_wait` has `deadline_hours` 6, the other waits 168. The `does` sentences and the `judge` wording are the core author's, from report.md section 6. A state not named in a "Writes" line writes nothing outside: what an agent or a check produces travels in its event and is written by the next program.
+`flow new` writes them; the fixtures replay events on them, so their states, events, caps and writes are fixed here. Read a cell `event → target [stop point] (reason)`. In all three: every `code` and `agent` state has `survives: restart`, `units: one`, `repositories: one`; every `agent` state has `weak_model: no`; every `gate` has a `judge` and `deadline_hours` 72, and no `can_judge` (section 12.1: the team answers, not the template); `ci_wait` has `deadline_hours` 6, the other waits 168. The `does` sentences and the `judge` wording are the core author's, from report.md section 6. A state not named in a "Writes" line writes nothing outside: what an agent or a check produces travels in its event and is written by the next program.
 
 **`feature`**: name `feature`, start `ready`, `stop_at` `ready_pr`, budget 20 dollars and 240 minutes. States in this order:
 
@@ -142,6 +142,23 @@ Code decides whether the plan is reviewed (`plan_size`), never the agent that wr
 | `closure_check` | code, checks premise | | `signal_stopped` → `done` (fixed) · `signal_continues` → `stopped` (not_fixed) |
 
 Writes: `triage` "the run record" / `run-{ticket}` · `notify` "the root cause note" / `cause-{ticket}` · `draft_pr` "the branch" / `flow/{ticket}` and "the pull request" / `pr-{ticket}` · `ci_fix` "the branch" / `flow/{ticket}` · `closure_check` "the closing note" / `close-{ticket}`.
+
+**`intake`** (section 13): name `intake`, start `intake`, `stop_at` `draft_pr`, budget 10 dollars and 120 minutes. A skill cut into states: read a ticket, assign it, check its type, ask its owner a question and wait, work, run the checks, open a draft pull request. States in this order:
+
+| State | Type | Cap | Transitions |
+|---|---|---|---|
+| `intake` | code | | `ticket_read` → `assign` · `not_eligible` → `stopped` (not_eligible) |
+| `assign` | code | | `assigned` → `type_check` |
+| `type_check` | code | | `right_type` → `question` · `wrong_type` → `stopped` (wrong_type) |
+| `question` | agent | | `question_posted` → `answer` |
+| `answer` | gate, shows "the question" | | `go` → `work` · `not_now` → `stopped` (declined) |
+| `work` | agent, checks premise | 3 | `work_written` → `checks` · `premise_changed` → `stopped` (premise_changed) |
+| `checks` | code | | `checks_passed` → `draft_pr` · `checks_failed` → `work` |
+| `draft_pr` | code | | `pr_opened` → `done` [draft_pr] (draft_open) |
+
+Writes: `intake` "the run record" / `run-{ticket}` · `assign` "the assignee" / `assignee-{ticket}` · `question` "the question" / `question-{ticket}` · `work` "the branch" / `flow/{ticket}` · `draft_pr` "the pull request" / `pr-{ticket}`.
+
+The last transition goes to `done` and reaches the stop point: a run that takes it ends `done` with the reason `draft_open`, since rule 10 (a transition to `done`) comes before rule 11 (the stop point).
 
 ## 2. `flow check`: the refusals
 
@@ -271,8 +288,8 @@ Wherever a step type is shown to a person, these words are used (`flow.TYPE_WORD
 
 | Command | Prints for a person | `--format json` | Exit 1 when |
 |---|---|---|---|
-| `flow new <feature\|bug> [--out FILE] [--force]` | "Written: ‹path›", then the steps in order, one line each: "- ‹state› (‹type words›): ‹does›"; the line of a step after which a run stops on purpose ends with "   ← as written, a run stops here on purpose". Default path `.harness/flow/<kind>.json` under the current directory; folders are created | `{"file", "definition"}` | the file exists and `--force` is absent (nothing written) |
-| `flow check <file>` | "This flow holds: ‹n› steps, it stops at ‹stop_at›, one ticket may cost up to ‹dollars› dollars and ‹minutes› minutes." then the figures that bound one run (section 12.2); or one line per problem: "- ‹sentence› (‹where›)" | `{"file", "passed", "problems", "bounds"}` | a problem is found |
+| `flow new <feature\|bug\|intake> [--out FILE] [--force]` | "Written: ‹path›", then the steps in order, one line each: "- ‹state› (‹type words›): ‹does›"; the line of a step after which a run stops on purpose ends with "   ← as written, a run stops here on purpose". Default path `.harness/flow/<kind>.json` under the current directory; folders are created | `{"file", "definition"}` | the file exists and `--force` is absent (nothing written) |
+| `flow check <file> [--strict]` | "This flow holds: ‹n› steps, it stops at ‹stop_at›, one ticket may cost up to ‹dollars› dollars and ‹minutes› minutes." then the figures that bound one run (section 12.2); or one line per problem: "- ‹sentence› (‹where›)" | `{"file", "passed", "problems", "bounds"}` | a problem is found |
 | `flow next <file> --event FILE (--run FILE \| --new) [--save-run FILE]` | The `message`, then "State: ‹state›. Spent: ‹dollars› dollars, ‹minutes› minutes. Left: ‹dollars› dollars, ‹minutes› minutes." | the output document of section 3 | the outcome is `refused` or `stopped` |
 | `flow place <file> [--answers FILE]` | Section 6; with `--answers`, the measured symptoms in the verdict (section 12.5) | the `place` document | a step cannot be placed, or a gate cannot be judged by anyone |
 | `flow status <file> [--map] [--answers FILE]` | Section 7, and sections 12.2 and 12.5 | the `status` document | never: a level is a fact, not a failure |
@@ -294,7 +311,7 @@ What the tests call. Nothing below prints, except the two `main`.
 |---|---|
 | `load_definition(path)` | The parsed JSON value, whatever it is. Raises `ValueError` (message starts with the path) only if the file is missing or is not JSON. Validates nothing |
 | `check(definition) -> list[dict]` | Problems `{"code": str, "message": str, "where": str}`, section 2. Never raises, whatever it is given |
-| `new(kind) -> dict` | A fresh copy of the template `feature` or `bug`; `check(new(kind)) == []`. Raises `ValueError` for another kind |
+| `new(kind) -> dict` | A fresh copy of the template `feature`, `bug` or `intake`; `check(new(kind)) == []`. Raises `ValueError` for another kind |
 | `new_run(definition) -> dict` | The run before any event, section 3 |
 | `next_state(definition, run, event) -> dict` | `{"outcome", "reason", "transition", "message", "run", "remaining", "over_budget"}`, section 3. Never raises on any `run` or `event`, whatever their type |
 | `stop_steps(definition) -> list[str]`, `beyond_stop(definition) -> list[str]` | The states with a transition that reaches the stop point, and the states behind it, which no run enters as the file is written; both in file order, both empty when `check` finds a problem |
@@ -304,7 +321,7 @@ What the tests call. Nothing below prints, except the two `main`.
 
 `status`, `render_map`, `build_parser` and `main` are kept in `flow.py` as its interface; their bodies are in `flow_status.py` and `flow_cli.py`, loaded when first called.
 
-Constants: `STEP_TYPES = ("code", "agent", "human", "gate", "wait")`, `ENDED = ("done", "stopped")`, `TEMPLATES = ("feature", "bug")`, `BUILT_IN_EVENTS = ("human_stop", "deadline_passed", "step_failed")`, and `TYPE_WORDS`, the dict of section 4.
+Constants: `STEP_TYPES = ("code", "agent", "human", "gate", "wait")`, `ENDED = ("done", "stopped")`, `TEMPLATES = ("feature", "bug", "intake")`, `BUILT_IN_EVENTS = ("human_stop", "deadline_passed", "step_failed")`, and `TYPE_WORDS`, the dict of section 4.
 
 `cli/harnesslib/flow_place.py`:
 
@@ -842,6 +859,16 @@ Three more reviews then attacked the change as built. What they changed:
 - **What the fuzzing of the fix changed** (issue 165). The "Careful:" note asked whether a gate kept the write of its own entry only, so a gate kept for the deploy but last before the merge was offered for removal on stderr while stdout said to keep it, and removing it broke the deploy: a kept gate is now never offered for removal, and its note names the write it keeps. The stdout line said a kept gate was the last gate before a write the bounds gave to another gate: it now says so only when the bounds agree, and says what removing it opens otherwise. "Do not remove it" was said of a gate that could go alone, another gate still guarding: it now names the gates it must not go with. And a bypass `flow check` already refuses turned every gate on the guarded path into one to remove: the path the file already leaves open is now set apart when a gate is read. Cases `triage-before-the-merge-authorisation`, `bypass-and-two-gates-nobody-can-judge`.
 - **One line per irreversible name no transition reaches**, a name written twice under `irreversible` read once, and `can_judge` `"unreadable"` in the bounds for a value the grid cannot read, which is a fault, never a wait.
 - **The notes**: every path inside a command is quoted for a shell; "flow fit ‹FILE› gives the smallest fix" only when a symptom fired; the waiting note says "Nothing is wrong with these steps"; the level-0 note of `flow status` keeps `--answers`; `flow fit` says, after a symptom verdict, which commands read the answers beside a flow; the last line of every help says the closing note comes with `--format md`, on exit 0 or 1; `flow new --format json` on an existing file answers with a document; and `flow fit` says "Nothing was measured on your own runs" when nothing was, as `flow place` does.
+
+## 13. From a skill: `--strict`, `flow replay`, the template `intake`
+
+Added on 2026-12-07 (plan row N46), for a team that turns a skill into a state machine; the walkthrough is [from-a-skill.md](from-a-skill.md). Nothing here runs a step: the run contract of section 3 is unchanged.
+
+**`flow check --strict`.** Plain `check` ignores a key the format does not read, so a key such as `"when": "type == Story"` reads as a condition that nothing evaluates. With `--strict`, each such key is one more problem, code `unknown_key`, after the problems of section 2 (`flow.unknown_keys(definition)`, empty when the definition is `malformed`). The keys read: at the top `format`, `name`, `kind`, `start`, `stop_at`, `budget`, `irreversible`, `states`; in `budget` `dollars` and `minutes`; in a step `type`, `does`, `on`, `cap`, `writes`, `checks_premise`, `deadline_hours`, `judge`, `shows`, `can_judge`, `survives`, `units`, `repositories`, `weak_model`; in a transition `to`, `reason`, `reaches`; in a write `what`, `key`. `where` is the path of the key (`states.type_check.on.right_type.if`, `states.assign.writes.0.who`). The message names the key, says it is never evaluated, adds `Did you mean "‹key›"?` when one known key is close enough (difflib, cutoff 0.75), and says to remove it or write it as a key of flow-format.md. Exit 1 when any problem is found. The templates and the definitions of `fixtures/flow/` pass `--strict`.
+
+**`flow replay <file> <sequence.json>`.** Plays a sequence on the definition given, through `next_state`, and stops at the first event whose answer differs (`cli/harnesslib/flow_replay.py`). A sequence is the format of `fixtures/flow/sequences/` without `definition` and `override`, which are refused: replay never plays a definition the sequence names. Keys: `about`, `start` (`"new"` or a run), `events`; each entry `event`, `expect`, `note`; `expect` needs `outcome` and `state`, and compares `reason`, `visits` (only the steps named; a step never entered counts 0), `spent`, `remaining`, `over_budget` and `seen` when written. A `duplicate` or `refused` answer must also leave the run unchanged. Any other key is refused: exit 2, on stderr, with nothing on stdout. A definition `flow check` refuses: what `flow check` prints, exit 2. Exit 0 when every event is answered as expected ("‹n› events, each answered as expected."); exit 1 at the first that differs: "Event ‹n› (‹type›) is not answered as the sequence expects:", one line per difference ("state: expected question, got stopped"), then "The ‹k› events after it were not played.". `--format json`: `{"file", "sequence", "passed", "failed_at", "count", "events", "run"}`. Nothing is written and no clock is read.
+
+**The template `intake`**, in section 1. Its gate `answer` waits for its judge (section 12.1) like the gates of the two others.
 
 ## Choices made here
 

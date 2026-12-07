@@ -5,7 +5,7 @@ A flow is a small table of states in one JSON file: each state is one step (a pr
 a person who works, a person who decides, or a wait) and says where each event leads. Nothing here
 calls an agent, a network, a clock or a key. The contract is docs/workflow-harness/flow-spec.md.
 
-  harness flow new feature|bug [--out FILE] [--force]   writes a starting definition from a template
+  harness flow new feature|bug|intake [--out FILE] [--force]   writes a starting definition from a template
   harness flow check <file>                             refuses a flow that could loop, wait or spend without end
   harness flow place <file>                             where each step belongs, and whether one needs an engine
   harness flow status <file> [--map]                    the level this flow has reached, on paper
@@ -33,7 +33,7 @@ from . import flow_read
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flow_templates")
 STEP_TYPES = ("code", "agent", "human", "gate", "wait")
 ENDED = ("done", "stopped")
-TEMPLATES = ("feature", "bug")
+TEMPLATES = ("feature", "bug", "intake")
 BUILT_IN_EVENTS = ("human_stop", "deadline_passed", "step_failed")
 TYPE_WORDS = {"code": "a program", "agent": "an agent", "human": "a person works",
               "gate": "a person decides", "wait": "waits"}
@@ -110,7 +110,7 @@ def load_definition(path: str) -> Any:
 
 
 def new(kind: str) -> dict[str, Any]:
-    """A fresh copy of the template `feature` or `bug`."""
+    """A fresh copy of the template `feature`, `bug` or `intake`."""
     if not isinstance(kind, str) or kind not in TEMPLATES:
         raise ValueError(f"no template for {kind!r}: choose one of {', '.join(TEMPLATES)}")
     return load_definition(os.path.join(TEMPLATE_DIR, f"{kind}.json"))
@@ -463,6 +463,55 @@ def check(definition: Any) -> list[dict[str, str]]:
     return (_unknown_types(states) + _loops_without_cap(definition, states) + _writes_without_key(states)
             + _stop_and_budget(definition, states) + _premise_checks(states)
             + _waits_and_gates(states, _live(definition)) + _module("flow_paths").unguarded(definition))
+
+
+# ---------------------------------------------------------------- flow check --strict
+
+# The keys the format reads, level by level (flow-format.md). Any other key is ignored by `check`;
+# `unknown_keys` names each one, for `flow check --strict`.
+KNOWN_KEYS = {
+    "top": ("format", "name", "kind", "start", "stop_at", "budget", "irreversible", "states"),
+    "budget": UNITS,
+    "step": ("type", "does", "on", "cap", "writes", "checks_premise", "deadline_hours", "judge", "shows",
+             "can_judge", "survives", "units", "repositories", "weak_model"),
+    "transition": ("to", "reason", "reaches"),
+    "write": ("what", "key"),
+}
+UNKNOWN_KEY_CUTOFF = 0.75   # how close a key must be to one the format reads to be offered in its place
+
+
+def _unknown(level: str, value: Any, where: str, owner: str) -> list[dict[str, str]]:
+    if not isinstance(value, dict):
+        return []
+    known, found = KNOWN_KEYS[level], []
+    for key in value:
+        if key in known:
+            continue
+        close = difflib.get_close_matches(str(key), known, n=1, cutoff=UNKNOWN_KEY_CUTOFF)
+        hint = f' Did you mean "{close[0]}"?' if close else ""
+        found.append(_problem("unknown_key", f"{where}.{key}" if where else str(key),
+                              f'{owner} has the key "{key}", which this format does not read: it is ignored, so what '
+                              f"it says is never evaluated, run or checked.{hint} Remove it, or write it as a key of "
+                              "the page flow-format.md."))
+    return found
+
+
+def unknown_keys(definition: Any) -> list[dict[str, str]]:
+    """The keys of a definition the format does not read, `unknown_key` each, in file order. `check` ignores
+    them; `flow check --strict` refuses them. Nothing for a file that is `malformed`. Never raises."""
+    if _malformed_problems(definition):
+        return []
+    found = _unknown("top", definition, "", "The flow") + _unknown("budget", definition.get("budget"), "budget",
+                                                                     "The budget")
+    for name, state in definition["states"].items():
+        found += _unknown("step", state, f"states.{name}", f"Step {name}")
+        for event, transition in state["on"].items():
+            found += _unknown("transition", transition, f"states.{name}.on.{event}",
+                              f"The transition on {event} of step {name}")
+        writes = state.get("writes")
+        for number, entry in enumerate(writes if isinstance(writes, list) else []):
+            found += _unknown("write", entry, f"states.{name}.writes.{number}", f"Write {number} of step {name}")
+    return found
 
 
 # ---------------------------------------------------------------- flow next

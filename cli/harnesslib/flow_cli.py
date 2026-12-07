@@ -13,7 +13,7 @@ import os
 import sys
 from typing import Any
 
-from . import flow, flow_fit, flow_notes, flow_paths
+from . import flow, flow_fit, flow_notes, flow_paths, flow_replay
 
 FORMAT_PAGE = "the page flow-format.md"
 EVENT_EXAMPLE = '{"id": "T-12:triage:1:ticket_ready", "type": "ticket_ready", "payload": {"dollars": 0, "minutes": 1}}'
@@ -30,13 +30,17 @@ def RAW(prog: str) -> argparse.HelpFormatter:  # noqa: N802 - it stands where a 
 IN_ORDER = f"""In order:
   0. flow fit <answers.json>       before any definition: is a flow needed, and which tool? flow fit --questions
                                    lists the answers to record
-  1. flow new feature|bug          writes a starting definition, .harness/flow/<kind>.json
+  1. flow new feature|bug|intake   writes a starting definition, .harness/flow/<kind>.json
   2. edit that file                every key, and a step of each type to paste: {FORMAT_PAGE}
-  3. flow check <file>             refuses a flow that could loop, wait or spend without end, and says what to edit
+  3. flow check <file>             refuses a flow that could loop, wait or spend without end, and says what to edit;
+                                   with --strict, also a key the format does not read
   4. flow place <file>             where each step belongs; the page decide.md explains the answers
   5. flow status <file> --map      the level reached on paper, and the next step
   6. flow next <file> --event <event.json> --new
                                    tries the flow by hand, one event at a time; nothing is run
+  7. flow replay <file> <sequence.json>
+                                   plays a recorded ticket, event by event, and stops at the first answer that
+                                   is not the one expected: the tests of your flow
 
 Every command takes --format json. Exit codes: 0 fine, 1 refused or failing, 2 wrong usage or unreadable file.
 {CLOSING_HELP}"""
@@ -56,6 +60,21 @@ One ticket, event after event:
 
 Nothing is run and no clock is read: the command only says what the run does on that event.
 The format of a definition and of an event: {FORMAT_PAGE}.
+{CLOSING_HELP}"""
+
+
+REPLAY_HELP = f"""The sequence file is one JSON object, the events of one ticket and what each must give:
+  {{"about": "a story, the owner says go", "start": "new",
+   "events": [{{"event": {EVENT_EXAMPLE},
+               "expect": {{"outcome": "moved", "reason": null, "state": "planning"}}}}]}}
+  "start"    "new", or a run as flow next --save-run writes it.
+  "expect"   "outcome" and "state" are needed; "reason", "visits", "spent", "remaining",
+             "over_budget" and "seen" are compared when written. "note" beside it is not read.
+
+Exit 0: every event answered as expected. Exit 1: the first event answered otherwise is named, with
+what was expected and what came; the events after it are not played. Exit 2: a file that cannot be
+read, a sequence with a key it does not read, or a definition flow check refuses.
+Nothing is run and no clock is read: each event goes through what flow next computes.
 {CLOSING_HELP}"""
 
 
@@ -85,6 +104,12 @@ def build_parser(parser: argparse.ArgumentParser | None = None) -> argparse.Argu
     sts = sub.add_parser("status", help="the level this flow has reached, on paper", formatter_class=RAW,
                          epilog=f"The levels, and what each one needs: the page flow-spec.md, section 7.\n{CLOSING_HELP}")
     nxt = sub.add_parser("next", help="what one run does on one event", formatter_class=RAW, epilog=NEXT_HELP)
+    rpl = sub.add_parser("replay", help="plays a recorded sequence of events and compares each answer",
+                         formatter_class=RAW, epilog=REPLAY_HELP)
+    rpl.add_argument("file", help="the flow definition, a JSON file")
+    rpl.add_argument("sequence", help="the recorded sequence, a JSON file (shown below)")
+    chk.add_argument("--strict", action="store_true",
+                     help="also refuses a key the format does not read, which plain check ignores")
     for sp in (chk, nxt, plc, sts):
         sp.add_argument("file", help="the flow definition, a JSON file")
     nxt.add_argument("--event", required=True, metavar="FILE", help="the event, a JSON file (shown below)")
@@ -100,7 +125,7 @@ def build_parser(parser: argparse.ArgumentParser | None = None) -> argparse.Argu
         sp.add_argument("--answers", metavar="FILE",
                         help="the answers file of flow fit: the symptoms measured on the runs of this flow are read "
                              "beside it")
-    for sp in (fit, new_, chk, nxt, plc, sts):
+    for sp in (fit, new_, chk, nxt, plc, sts, rpl):
         sp.add_argument("--format", choices=["md", "json"], default="md")
     return p
 
@@ -201,7 +226,7 @@ def _placement(definition: Any) -> dict[str, Any] | None:
 
 
 def _check_command(args: argparse.Namespace, definition: Any) -> int:
-    problems = flow.check(definition)
+    problems = _check_problems(args, definition)
     _emit_check(args.format, args.file, definition, problems)
     if problems or args.format != "md":
         return 1 if problems else 0
@@ -237,6 +262,25 @@ def _save_run(path: str, run: Any) -> None:
             fh.write("\n")
     except OSError as exc:
         raise ValueError(f"{path}: the run cannot be written ({exc.strerror or exc})") from exc
+
+
+def _check_problems(args: argparse.Namespace, definition: Any) -> list[dict[str, str]]:
+    problems = flow.check(definition)
+    return problems + flow.unknown_keys(definition) if getattr(args, "strict", False) else problems
+
+
+def _replay_command(args: argparse.Namespace, definition: Any) -> int:
+    sequence = flow.load_definition(args.sequence)
+    fault = flow_replay.sequence_fault(sequence)
+    if fault:
+        raise ValueError(f"{args.sequence}: {fault}")
+    problems = flow.check(definition)
+    if problems:
+        _emit_check(args.format, args.file, definition, problems)
+        return 2
+    result = flow_replay.replay(definition, sequence)
+    _emit(args.format, {"file": args.file, "sequence": args.sequence, **result}, flow_replay.render(result))
+    return 0 if result["passed"] else 1
 
 
 def _next_command(args: argparse.Namespace, definition: Any) -> int:
@@ -356,6 +400,8 @@ def _command(args: argparse.Namespace) -> int:
         return _next_command(args, definition)
     if args.flow_command == "check":
         return _check_command(args, definition)
+    if args.flow_command == "replay":
+        return _replay_command(args, definition)
     return _status_command(args, definition)
 
 

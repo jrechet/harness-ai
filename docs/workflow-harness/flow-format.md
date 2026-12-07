@@ -7,12 +7,13 @@ Nothing here runs an agent, a pipeline or a clock. The commands read the file an
 ## The order of work
 
 0. Before any file: `python3 cli/harness.py flow fit --questions`, then `flow fit <answers.json>`, says whether you need a workflow at all, which tool, and the published costs it copies from the pages, dated and sourced.
-1. `python3 cli/harness.py flow new feature` (or `bug`) writes `.harness/flow/feature.json`, a starting definition. Its approvals have no `can_judge`: each waits for its judge's answer, and the flow stays at level 0 until every one is answered.
+1. `python3 cli/harness.py flow new feature` (or `bug`, or `intake`: read a ticket, assign it, check its type, ask a question, work, open a draft pull request) writes `.harness/flow/feature.json`, a starting definition. Its approvals have no `can_judge`: each waits for its judge's answer, and the flow stays at level 0 until every one is answered.
 2. Edit that file: this page.
-3. `flow check <file>` refuses a flow that could loop, wait or spend without end, or reach a write that cannot be taken back with no gate that can refuse it. Each problem ends with the key to write. When the flow holds, it prints what bounds one run.
+3. `flow check <file>` refuses a flow that could loop, wait or spend without end, or reach a write that cannot be taken back with no gate that can refuse it. Each problem ends with the key to write. When the flow holds, it prints what bounds one run. `flow check --strict <file>` also refuses a key this page does not list.
 4. `flow place <file>` says where each step belongs, and whether one needs a workflow engine. With `--answers <answers.json>`, the answers file of `flow fit`, it also reads the symptoms measured on your runs.
 5. `flow status <file> --map` gives the level reached on paper and the next step; it takes `--answers` too.
 6. `flow next <file> --event <event.json> --new` tries the flow by hand, one event at a time.
+7. `flow replay <file> <sequence.json>` plays a recorded ticket, event by event, and stops at the first answer that is not the one expected: the tests of your flow. From a skill to this file, with a Jira example: [from-a-skill.md](from-a-skill.md).
 
 From your own repository: with `--format md` (the default), every command that exits 0 or 1 ends, on stderr, with a note that gives the full command and the folder of these pages; with `--format json`, stderr stays empty.
 
@@ -63,7 +64,7 @@ One JSON object. Names of flows, steps, events, reasons and stop points are lowe
 | `repositories` | `one` or `several` | `code`, `agent`; read by `flow place` | How many repositories need this step |
 | `weak_model` | `yes` or `no` | `agent`; read by `flow place` | Is the step here only because today's model is weak? |
 
-Any other key is ignored. The six keys read by `flow place` are explained, question by question, in [decide.md](decide.md).
+Any other key is ignored, so a key such as `"when"` or `"command"` checks and runs nothing: `flow check --strict` refuses it. The six keys read by `flow place` are explained, question by question, in [decide.md](decide.md).
 
 ## A transition
 

@@ -54,7 +54,7 @@ SMALL = json.loads("""
                       "ci_stale": {"to": "ci_wait"}}}}}
 """)
 
-# The two templates as the contract fixes them: state, type, cap, then `event>target[stop point](reason)`.
+# The three templates as the contract fixes them: state, type, cap, then `event>target[stop point](reason)`.
 FEATURE_TABLE = """
 ready code - claimed>planning not_eligible>stopped(not_eligible)
 planning agent 3 plan_written>plan_size
@@ -91,6 +91,16 @@ human_review gate - merged_by_human>closure_wait[merged] closed_with_reason>done
 closure_wait wait - closure_due>closure_check
 closure_check code - signal_stopped>done(fixed) signal_continues>stopped(not_fixed)
 """
+INTAKE_TABLE = """
+intake code - ticket_read>assign not_eligible>stopped(not_eligible)
+assign code - assigned>type_check
+type_check code - right_type>question wrong_type>stopped(wrong_type)
+question agent - question_posted>answer
+answer gate - go>work not_now>stopped(declined)
+work agent 3 work_written>checks premise_changed>stopped(premise_changed)
+checks code - checks_passed>draft_pr checks_failed>work
+draft_pr code - pr_opened>done[draft_pr](draft_open)
+"""
 TEMPLATE_FACTS = {
     "feature": {"table": FEATURE_TABLE, "start": "ready", "stop_at": "ready_pr",
                 "budget": {"dollars": 20, "minutes": 240},
@@ -113,6 +123,15 @@ TEMPLATE_FACTS = {
                        "draft_pr": [("the branch", "flow/{ticket}"), ("the pull request", "pr-{ticket}")],
                        "ci_fix": [("the branch", "flow/{ticket}")],
                        "closure_check": [("the closing note", "close-{ticket}")]}},
+    "intake": {"table": INTAKE_TABLE, "start": "intake", "stop_at": "draft_pr",
+               "budget": {"dollars": 10, "minutes": 120},
+               "premise": {"work"},
+               "shows": {"answer": "the question"},
+               "writes": {"intake": [("the run record", "run-{ticket}")],
+                          "assign": [("the assignee", "assignee-{ticket}")],
+                          "question": [("the question", "question-{ticket}")],
+                          "work": [("the branch", "flow/{ticket}")],
+                          "draft_pr": [("the pull request", "pr-{ticket}")]}},
 }
 OUTPUT_KEYS = {"outcome", "reason", "transition", "message", "run", "remaining", "over_budget"}
 OUTCOMES = {"moved", "done", "stopped", "duplicate", "refused"}
@@ -178,7 +197,7 @@ class TemplatesTest(unittest.TestCase):
     def test_the_constants_are_the_ones_of_the_contract(self):
         self.assertEqual(flow.STEP_TYPES, ("code", "agent", "human", "gate", "wait"))
         self.assertEqual(flow.ENDED, ("done", "stopped"))
-        self.assertEqual(flow.TEMPLATES, ("feature", "bug"))
+        self.assertEqual(flow.TEMPLATES, ("feature", "bug", "intake"))
         self.assertEqual(flow.BUILT_IN_EVENTS, ("human_stop", "deadline_passed", "step_failed"))
         self.assertEqual(flow.TYPE_WORDS, {"code": "a program", "agent": "an agent", "human": "a person works",
                                            "gate": "a person decides", "wait": "waits"})
