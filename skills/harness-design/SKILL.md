@@ -74,6 +74,8 @@ Ask for agreement on the plan, then set up for each piece the smallest file that
 ### 6. Report, then stop
 Open with the updated map: steps done, what is now in place and where. Then what remains to be done by someone else (server-side settings); what is not checked. No "while I'm at it".
 
+When a file you set up or changed belongs to a plugin (a `.claude-plugin/plugin.json` above it), the user may already have that plugin installed, and their sessions run the installed copy, not your change. Run `python3 "${CLAUDE_PLUGIN_ROOT}/cli/harness.py" try <that file>` and give its answer as is: whether it is installed, how to try the working copy for one session, and whether an update would bring the change. Never run the update commands it prints without the user's yes, and never open a pull request on a marketplace just to make a change testable.
+
 ## Reviewing a skill or an agent
 Same steps, with `current` filled in for each piece. This skill reviews one artifact or one request. For a whole harness (call graph, "cut the agent" test, relevance review), use harness-audit.
 

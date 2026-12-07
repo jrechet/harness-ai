@@ -22,6 +22,7 @@
   harness keys check [--base REF]    an answer key or a grader does not change with a skill or a run
   harness report build|from-place …  a one-page HTML assessment, always in the same format
   harness flow fit|new|check|next|place|status …   a team's workflow from a ticket to production, checked on paper
+  harness try <path>                 how to try a change to a plugin this machine has installed; runs nothing
   harness game loop|detect|set|command|run|runner|instructions|profile …   the video-game profile: a game's development loop
 
 Python 3.10+, standard library only."""
@@ -36,7 +37,7 @@ if sys.version_info < (3, 10):  # before any import: the rest of the CLI does no
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from harnesslib import audit_report, bench, commands, fixtures, flow, fresh, game, github, ignore, keys, medals, place, progress, report, review, rules, serve, session, shape, status  # noqa: E402
+from harnesslib import audit_report, bench, commands, fixtures, flow, fresh, game, github, ignore, keys, medals, place, progress, report, review, rules, serve, session, shape, status, tryout  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -68,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     medals.build_parser(sub.add_parser("medals", help="medals and achievements: the maturity level and why"))
     fresh.build_parser(sub.add_parser("fresh", help="what has aged: skills, agents, rules"))
     flow.build_parser(sub.add_parser("flow", help="a team's workflow from a ticket to production, checked on paper"))
+    tryout.build_parser(sub.add_parser("try", help="how to try a change to a plugin this machine has installed; runs nothing"))
     game.build_parser(sub.add_parser("game", help="the video-game profile: a game's development loop, piece by piece"))
     args = parser.parse_args(argv)
     target = getattr(args, "repo", None)
@@ -114,6 +116,8 @@ def main(argv: list[str] | None = None) -> int:
         return fresh.main(args=args)
     if args.command == "flow":
         return flow.main(args=args)
+    if args.command == "try":
+        return tryout.main(args=args)
     if args.command == "game":
         return game.main(args)
     parser.error("unknown command")
