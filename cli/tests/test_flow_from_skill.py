@@ -114,6 +114,11 @@ class StrictCheckTests(InAFolder):
         self.assertEqual([p["code"] for p in problems], codes)
 
 
+def read_bytes(path: str) -> bytes:
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
 DEPTH = 600   # json reads it; a recursive copy or comparison of it does not fit in the default stack
 
 
@@ -223,7 +228,8 @@ class ReplayTests(InAFolder):
         path = os.path.join(self.tmp.name, "seq.json")
         with open(path, "w", encoding="utf-8") as handle:
             handle.write('{"start": ' + run + ', "events": [' + event + "]}")
-        json.loads(open(path, encoding="utf-8").read())
+        with open(path, encoding="utf-8") as handle:
+            json.load(handle)
         code, out, err = self.run_flow("replay", self.flow_file(), path)
         self.assertEqual((code, out), (2, ""), err)
         self.assertNotIn("Traceback", err)
@@ -289,9 +295,9 @@ class ReplayTests(InAFolder):
 
     def test_nothing_is_written_and_the_files_are_left_as_they_were(self):
         flow_path, seq_path = self.flow_file(), self.path("seq.json", self.happy())
-        before = {p: open(p, "rb").read() for p in (flow_path, seq_path)}
+        before = {p: read_bytes(p) for p in (flow_path, seq_path)}
         self.run_flow("replay", flow_path, seq_path)
-        self.assertEqual({p: open(p, "rb").read() for p in before}, before)
+        self.assertEqual({p: read_bytes(p) for p in before}, before)
         self.assertEqual(sorted(os.listdir(self.tmp.name)), ["flow.json", "seq.json"])
 
 
