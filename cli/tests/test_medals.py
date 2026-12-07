@@ -363,14 +363,16 @@ class MarketplaceTests(RepoCase):
         for ext in ("tsx", "jsx"):
             with self.subTest(ext=ext):
                 self.plugin("Use when someone asks for X. Do not use for Y.")
+                for name in (f"view.{ext}", f"view.test.{ext}"):   # a failed case leaves nothing to the next
+                    self.addCleanup(lambda n=name: os.path.exists(os.path.join(self.repo, "p", "hooks", n))
+                                    and os.remove(os.path.join(self.repo, "p", "hooks", n)))
                 self.write(f"p/hooks/view.{ext}", "export const x = 1\n")
                 got = {s["id"]: s["passed"] for s in medals.evaluate_marketplace(self.repo)["successes"]}
                 self.assertFalse(got["M3.tests"])      # code in that language is code: it asks for a test
                 self.write(f"p/hooks/view.test.{ext}", "test('x', () => { expect(1).toBe(1) })\n")
                 got = {s["id"]: s["passed"] for s in medals.evaluate_marketplace(self.repo)["successes"]}
                 self.assertTrue(got["M3.tests"])
-                os.remove(os.path.join(self.repo, "p", "hooks", f"view.{ext}"))
-                os.remove(os.path.join(self.repo, "p", "hooks", f"view.test.{ext}"))
+                self.doCleanups()
 
     def test_descriptions_are_read_as_people_write_them(self):
         for description, when, when_not in (
