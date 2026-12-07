@@ -127,6 +127,38 @@ class InstalledTests(TryCase):
         self.assertIn("the same as the base branch", out)
 
 
+class StrangeInputTests(TryCase):
+    def test_a_record_too_deep_or_too_large_to_read_is_not_known(self):
+        for content in ("[" * 100_000, " " * (tryout.MAX_RECORD_BYTES + 1) + "{}"):
+            with self.subTest(size=len(content)):
+                self.write("plugins/installed_plugins.json", content, root=self.home)
+                code, out, _ = self.run_try("skills/talk/SKILL.md")
+                self.assertEqual(code, 0)
+                self.assertIn("Installed on this machine: not known", out)
+
+    def test_a_marketplace_entry_that_is_not_a_path_is_passed_over(self):
+        self.write(".claude-plugin/marketplace.json", json.dumps(
+            {"name": "shop", "plugins": [{"name": "odd", "source": "a\x00b"}, {"name": "root", "source": "./"}]}))
+        self.assertEqual(self.result("skills/talk/SKILL.md")["marketplace"], "shop")
+
+    def test_a_plugin_no_marketplace_lists_is_not_matched_to_a_namesake_installed_from_elsewhere(self):
+        self.write("loose/.claude-plugin/plugin.json", json.dumps({"name": "root"}))
+        self.install("root@elsewhere")
+        out = self.run_try("loose")[1]
+        self.assertIn("Installed on this machine: not known", out)
+        self.assertNotIn("claude plugin update", out)
+
+    def test_a_folder_with_a_space_gives_a_command_that_can_be_pasted(self):
+        self.write("my plugins/p/.claude-plugin/plugin.json", json.dumps({"name": "p"}))
+        root = os.path.join(self.repo, "my plugins", "p")
+        self.assertIn(f"    claude --plugin-dir '{root}'\n", self.run_try("my plugins/p")[1])
+
+    def test_a_git_folder_named_by_the_environment_does_not_mislead_the_reading(self):
+        self.install(gitCommitSha=self.first)
+        with mock.patch.dict(os.environ, {"GIT_DIR": os.path.join(self.tmp.name, "nowhere"), "GIT_WORK_TREE": self.tmp.name}):
+            self.assertIs(self.result("skills/talk/SKILL.md")["change"]["merged"], True)
+
+
 class ChangeTests(TryCase):
     def test_a_change_not_committed_is_not_merged_and_an_update_would_not_bring_it(self):
         self.install(gitCommitSha=self.first)
@@ -143,7 +175,7 @@ class ChangeTests(TryCase):
         self.write("skills/talk/SKILL.md", "changed\n")
         self.commit("work")
         result = self.result("skills/talk/SKILL.md")
-        self.assertEqual((result["change"]["merged"], result["change"]["why"]), (False, "it differs from main"))
+        self.assertEqual((result["change"]["merged"], result["change"]["why"]), (False, "it holds commits that are not in main"))
 
     def test_once_merged_the_update_commands_are_given_and_an_older_installed_copy_is_said_older(self):
         self.install(gitCommitSha=self.first)
@@ -175,6 +207,29 @@ class ChangeTests(TryCase):
             result = tryout.build(loose, self.home, "main")
         self.assertEqual((result["change"]["merged"], result["change"]["why"]), (None, "this folder is not in a git repository"))
         self.assertIn(f"claude --plugin-dir {loose}", tryout.render(result))
+
+    def test_a_working_copy_older_than_the_base_is_not_called_a_change_to_merge(self):
+        self.install(gitCommitSha=self.first)
+        self.git("checkout", "-q", "-b", "stale")
+        self.git("checkout", "-q", "main")
+        self.write("skills/talk/SKILL.md", "newer on main\n")
+        self.commit("main moves")
+        self.git("checkout", "-q", "stale")
+        result = self.result("skills/talk/SKILL.md")
+        self.assertEqual((result["change"]["merged"], result["change"]["why"]),
+                         (True, "it is older than main and holds nothing main lacks"))
+        out = self.run_try("skills/talk/SKILL.md")[1]
+        self.assertNotIn("Not yet", out)
+        self.assertIn("claude plugin update root@shop", out)
+
+    def test_a_change_to_a_plugin_kept_inside_another_is_not_a_change_to_the_outer_one(self):
+        self.install(gitCommitSha=self.first)
+        self.write("plugins/side/skills/walk/SKILL.md", "changed, not committed\n")
+        outer = self.result("skills/talk/SKILL.md")
+        self.assertEqual((outer["change"]["merged"], outer["installed"][0]["behind"]), (True, False))
+        self.assertIs(self.result("plugins/side/skills/walk/SKILL.md")["change"]["merged"], False)
+        self.commit("side only")
+        self.assertIs(self.result("skills/talk/SKILL.md")["installed"][0]["behind"], False)
 
     def test_where_an_update_reads_from_is_said_when_the_machine_records_it(self):
         self.install(gitCommitSha=self.first)

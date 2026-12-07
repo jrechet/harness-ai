@@ -19,27 +19,35 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import subprocess
 import sys
 from typing import Any
 
 GIT_TIMEOUT = 20
 SHA_SHOWN = 12
+MAX_RECORD_BYTES = 2_000_000   # a record larger than this is not read: the answer is "not known"
+MAX_FOLDERS = 20_000           # folders looked at to find the plugins kept inside another
+SKIP_DIRS = {".git", "node_modules", "__pycache__"}
+GIT_PLACE_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 MANIFEST = os.path.join(".claude-plugin", "plugin.json")
 MARKETPLACE = os.path.join(".claude-plugin", "marketplace.json")
 
 
 def _json(path: str) -> Any:
     try:
+        if os.path.getsize(path) > MAX_RECORD_BYTES:
+            return None
         with open(path, encoding="utf-8") as fh:
             return json.load(fh)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
 
 
 def _git(folder: str, *args: str) -> tuple[int, str]:
+    env = {k: v for k, v in os.environ.items() if k not in GIT_PLACE_VARS}   # the folder asked for, not a hook's
     try:
-        done = subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=GIT_TIMEOUT)
+        done = subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=GIT_TIMEOUT, env=env)
     except (OSError, subprocess.SubprocessError):
         return 1, ""
     return done.returncode, done.stdout.strip()
@@ -62,6 +70,13 @@ def find_plugin(path: str) -> tuple[str, str] | None:
         folder = parent
 
 
+def _same(folder: str, source: str, plugin_root: str) -> bool:
+    try:
+        return os.path.realpath(os.path.join(folder, source)) == os.path.realpath(plugin_root)
+    except (OSError, ValueError):       # a source that is not a path at all
+        return False
+
+
 def find_marketplace(plugin_root: str) -> str | None:
     """The name of the marketplace, at or above the plugin, whose list has an entry leading to that folder."""
     folder = plugin_root
@@ -70,8 +85,7 @@ def find_marketplace(plugin_root: str) -> str | None:
         entries = listing.get("plugins") if isinstance(listing, dict) else None
         for entry in entries if isinstance(entries, list) else []:
             source = entry.get("source") if isinstance(entry, dict) else None
-            if (isinstance(source, str) and isinstance(listing.get("name"), str)
-                    and os.path.realpath(os.path.join(folder, source)) == os.path.realpath(plugin_root)):
+            if isinstance(source, str) and isinstance(listing.get("name"), str) and _same(folder, source, plugin_root):
                 return listing["name"]
         parent = os.path.dirname(folder)
         if parent == folder:
@@ -81,6 +95,8 @@ def find_marketplace(plugin_root: str) -> str | None:
 
 def installed_copies(home: str, plugin: str, marketplace: str | None) -> tuple[list[dict[str, Any]] | None, str]:
     """The installed copies of the plugin, or None with the reason when the record cannot be read."""
+    if not marketplace:
+        return None, "no marketplace lists this plugin above its folder, so the name it is installed under cannot be told"
     path = os.path.join(home, "plugins", "installed_plugins.json")
     if not os.path.isfile(path):
         return None, f"{path} does not exist"
@@ -88,15 +104,15 @@ def installed_copies(home: str, plugin: str, marketplace: str | None) -> tuple[l
     plugins = record.get("plugins") if isinstance(record, dict) else None
     if not isinstance(plugins, dict):
         return None, f"{path} is not in the shape this command reads"
-    wanted = f"{plugin}@{marketplace}" if marketplace else None
+    wanted = f"{plugin}@{marketplace}"
     copies = []
     for key, entries in plugins.items():
-        if not isinstance(key, str) or not (key == wanted if wanted else key.startswith(plugin + "@")):
+        if key != wanted:
             continue
         for entry in entries if isinstance(entries, list) else []:
             if isinstance(entry, dict):
                 copies.append({"key": key, **{k: entry.get(k) if isinstance(entry.get(k), str) else None
-                                              for k in ("scope", "version", "gitCommitSha", "lastUpdated", "installPath")}})
+                                              for k in ("scope", "version", "gitCommitSha", "lastUpdated")}})
     return copies, ""
 
 
@@ -115,29 +131,46 @@ def marketplace_source(home: str, marketplace: str | None) -> str | None:
     return None
 
 
+def inner_plugins(plugin_root: str) -> list[str]:
+    """The plugins kept inside this one, as git pathspecs that leave them out: their changes are not its own."""
+    found, seen = [], 0
+    for folder, dirs, _ in os.walk(plugin_root):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        seen += 1
+        if seen > MAX_FOLDERS:
+            break
+        if folder != plugin_root and os.path.isfile(os.path.join(folder, MANIFEST)):
+            found.append(":(exclude)" + os.path.relpath(folder, plugin_root).replace(os.sep, "/"))
+            dirs[:] = []
+    return found
+
+
+def _known(plugin_root: str, ref: str | None) -> bool:
+    return bool(ref) and _git(plugin_root, "rev-parse", "--verify", "--quiet", str(ref) + "^{commit}")[0] == 0
+
+
 def change_state(plugin_root: str, base: str) -> dict[str, Any]:
-    """Is the working copy of the plugin the same as the base branch? None where git cannot tell."""
+    """Does the working copy of the plugin hold something the base branch lacks? None where git cannot tell."""
     code, top = _git(plugin_root, "rev-parse", "--show-toplevel")
     if code != 0 or not top:
         return {"merged": None, "why": "this folder is not in a git repository"}
-    if _git(plugin_root, "rev-parse", "--verify", "--quiet", base + "^{commit}")[0] != 0:
+    if not _known(plugin_root, base):
         return {"merged": None, "why": f"{base} is not a commit this repository knows"}
-    dirty = bool(_git(plugin_root, "status", "--porcelain", "--", ".")[1])
-    differs = _git(plugin_root, "diff", "--quiet", base, "--", ".")[0] != 0
-    if dirty:
+    scope = ["--", ".", *inner_plugins(plugin_root)]
+    if _git(plugin_root, "status", "--porcelain", *scope)[1]:
         return {"merged": False, "why": "it has changes that are not committed"}
-    if differs:
-        return {"merged": False, "why": f"it differs from {base}"}
-    return {"merged": True, "why": f"it is the same as {base}"}
+    if _git(plugin_root, "diff", "--quiet", base, *scope)[0] == 0:
+        return {"merged": True, "why": f"it is the same as {base}"}
+    if _git(plugin_root, "merge-base", "--is-ancestor", "HEAD", base)[0] == 0:
+        return {"merged": True, "why": f"it is older than {base} and holds nothing {base} lacks"}
+    return {"merged": False, "why": f"it holds commits that are not in {base}"}
 
 
 def behind(plugin_root: str, base: str, sha: str | None) -> bool | None:
     """Is the installed commit older than the base, for this plugin's files? None when it cannot be told."""
-    if not sha or _git(plugin_root, "rev-parse", "--verify", "--quiet", sha + "^{commit}")[0] != 0:
+    if not _known(plugin_root, sha) or not _known(plugin_root, base):
         return None
-    if _git(plugin_root, "rev-parse", "--verify", "--quiet", base + "^{commit}")[0] != 0:
-        return None
-    return _git(plugin_root, "diff", "--quiet", sha, base, "--", ".")[0] != 0
+    return _git(plugin_root, "diff", "--quiet", str(sha), base, "--", ".", *inner_plugins(plugin_root))[0] != 0
 
 
 def build(path: str, home: str, base: str) -> dict[str, Any]:
@@ -185,7 +218,7 @@ def _update_lines(result: dict[str, Any]) -> list[str]:
         lines.append(f"- Not known whether an update would bring the change: {change['why']}.{reads}")
     for key in sorted({c["key"] for c in copies}):
         lines += [f"    claude plugin marketplace update {key.split('@', 1)[1]}", f"    claude plugin update {key}"]
-    lines.append("- Then a new session. Ask the user before running them: the installed copy serves every session"
+    lines.append("- Then a new session, or `/reload-plugins` in one already open. Ask the user before running them: the installed copy serves every session"
                  " of this machine, and this command runs nothing." + (reads if change["merged"] else ""))
     return lines
 
@@ -207,8 +240,9 @@ def render(result: dict[str, Any]) -> str:
         lines += ["Installed on this machine: yes."] + [_copy_line(c) for c in copies]
     lines += [f"The working copy: {result['change']['why']}.", "",
               "To try the working copy for one session, without touching what is installed:",
-              f"    claude --plugin-dir {result['root']}",
-              "- Start it as a new session: a session already open keeps the copy it loaded."]
+              f"    claude --plugin-dir {shlex.quote(result['root'])}",
+              "- Start it as a new session: a session already open keeps the copy it loaded. For that session Claude Code"
+              " loads this folder and skips an installed plugin of the same name."]
     return "\n".join(lines + _update_lines(result))
 
 
