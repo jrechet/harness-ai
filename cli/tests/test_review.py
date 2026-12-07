@@ -293,7 +293,7 @@ class ReadFindingsTests(ReviewCase):
         os.symlink("/etc", os.path.join(self.repo, "out"))
         kept, problems = review.check_findings({"findings": [{**self.GOOD, "evidence": ["logo.png:1"]}]}, self.repo)
         self.assertIn("names line 1 of a file of 0 line(s)", " ".join(problems))
-        kept, problems = review.check_findings({"findings": [{**self.GOOD, "evidence": ["out/hostname"]}]}, self.repo)
+        kept, problems = review.check_findings({"findings": [{**self.GOOD, "evidence": ["out/hosts"]}]}, self.repo)
         self.assertIn("not a path inside the repository", " ".join(problems))
         bad = os.path.join(self.tmp.name, "bad.json")
         with open(bad, "wb") as fh:
