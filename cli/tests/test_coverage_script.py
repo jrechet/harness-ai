@@ -82,6 +82,33 @@ class MeasureTests(unittest.TestCase):
         with open(self.out, encoding="utf-8") as fh:
             self.assertTrue(any(records(fh.read())[TARGET].values()))
 
+    def test_a_copy_of_the_script_elsewhere_measures_and_runs_in_the_current_folder(self):
+        """The CI runs the target branch's copy of the script (GATES_FROM) on the pull request's code."""
+        import shutil
+        elsewhere = os.path.join(self.tmp.name, "base-branch", "scripts", "ci")
+        os.makedirs(elsewhere)
+        shutil.copy(SCRIPT, elsewhere)
+        where = os.path.join(self.tmp.name, "cwd.txt")
+        done = subprocess.run([sys.executable, os.path.join(elsewhere, "coverage.py"), "--out", self.out, "--", sys.executable, "-c",
+                               f"import os; open({where!r}, 'w').write(os.getcwd()); {CALL}"],
+                              cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(where, encoding="utf-8") as fh:
+            self.assertEqual(os.path.realpath(fh.read()), os.path.realpath(ROOT))
+        with open(self.out, encoding="utf-8") as fh:
+            self.assertTrue(any(records(fh.read())[TARGET].values()), "the lines of the current folder's code are the ones recorded")
+
+    def test_nothing_measured_writes_no_report(self):
+        hits = os.path.join(self.tmp.name, "empty")
+        os.makedirs(hits)
+        done = self.run_script("--from", hits, "--out", self.out)
+        self.assertEqual(done.returncode, 1)
+        self.assertFalse(os.path.exists(self.out))
+        self.assertIn("no process was measured", done.stderr)
+        isolated = self.run_script("--out", self.out, "--", sys.executable, "-I", "-c", CALL)
+        self.assertEqual(isolated.returncode, 0, "the command's own exit code")
+        self.assertFalse(os.path.exists(self.out), "a run that measured nothing leaves no report that would fail the gate")
+
     def test_the_command_s_exit_code_is_kept(self):
         self.assertEqual(self.run_script("--out", self.out, "--", sys.executable, "-c", "raise SystemExit(3)").returncode, 3)
 

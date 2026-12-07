@@ -5,7 +5,8 @@
     python3 scripts/ci/coverage.py --hits <folder> -- <command>     several commands, one folder…
     python3 scripts/ci/coverage.py --from <folder> --out <report.lcov>   …then one report
 
-It runs the command with a `sitecustomize` placed first on PYTHONPATH: every Python process the tests start,
+It measures the repository of the current folder, wherever the script sits, and runs the command there, with
+a `sitecustomize` placed first on PYTHONPATH: every Python process the tests start,
 the command itself and the subprocesses that keep the environment, records the lines of `cli/` and
 `plugins/ai-sdlc/cli/` it executes, through `sys.monitoring` (Python 3.12 and later), which stops watching a
 line once it has run, so the suite is barely slower. Then it writes one lcov report: every executable line of
@@ -23,7 +24,9 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# The repository measured is the current folder, never the one this script sits in: the CI runs the target
+# branch's copy of the script (GATES_FROM) on the pull request's code, and must measure the latter.
+ROOT = os.getcwd()
 MEASURED = ("cli", os.path.join("plugins", "ai-sdlc", "cli"))
 SKIP_PARTS = {"tests", "__pycache__"}
 
@@ -48,8 +51,10 @@ if _out and _roots and hasattr(sys, "monitoring"):
         _hits = None
     def _write():
         if _hits:
-            path = os.path.join(_out, "%d.json" % os.getpid())
-            with open(path, "w", encoding="utf-8") as fh:
+            # a name no other process can take, even one that reuses this process id: never overwritten
+            path = os.path.join(_out, "%d-%s.json" % (os.getpid(), os.urandom(6).hex()))
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 json.dump({k: sorted(v) for k, v in _hits.items()}, fh)
     if _hits is not None:
         atexit.register(_write)
@@ -92,22 +97,23 @@ def lcov(root: str, hits: dict[str, set[int]], note: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def run_measured(command: list[str], hits_dir: str) -> int:
+def run_measured(command: list[str], hits_dir: str, root: str | None = None) -> int:
     """Runs the command with every Python process it starts recording its lines into `hits_dir`."""
     if not hasattr(sys, "monitoring"):
         print("coverage: Python 3.12 or later is needed (sys.monitoring); the command runs unmeasured", file=sys.stderr)
-        return subprocess.run(command, cwd=ROOT).returncode
+        return subprocess.run(command, cwd=root or ROOT).returncode
+    root = root or ROOT
     os.makedirs(hits_dir, exist_ok=True)
     with tempfile.TemporaryDirectory() as site:
         with open(os.path.join(site, "sitecustomize.py"), "w", encoding="utf-8") as fh:
             fh.write(SITECUSTOMIZE)
-        roots = [os.path.realpath(os.path.join(ROOT, base)) for base in MEASURED]
+        roots = [os.path.realpath(os.path.join(root, base)) for base in MEASURED]
         env = {**os.environ, "HARNESS_COVERAGE_DIR": os.path.abspath(hits_dir), "HARNESS_COVERAGE_ROOTS": os.pathsep.join(roots),
                "PYTHONPATH": os.pathsep.join([site] + [x for x in [os.environ.get("PYTHONPATH")] if x])}
-        return subprocess.run(command, cwd=ROOT, env=env).returncode
+        return subprocess.run(command, cwd=root, env=env).returncode
 
 
-def write_report(hits_dir: str, out: str) -> int:
+def write_report(hits_dir: str, out: str, root: str | None = None) -> int:
     """The lcov report of every record in `hits_dir`; the number of processes it read."""
     hits: dict[str, set[int]] = {}
     files = sorted(os.listdir(hits_dir)) if os.path.isdir(hits_dir) else []
@@ -122,7 +128,7 @@ def write_report(hits_dir: str, out: str) -> int:
             "runs unmeasured")
     os.makedirs(os.path.dirname(os.path.abspath(out)) or ".", exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
-        fh.write(lcov(ROOT, hits, note))
+        fh.write(lcov(root or ROOT, hits, note))
     return len(files)
 
 
@@ -137,7 +143,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.source:
         if command or not args.out:
             p.error("--from writes a report: give --out and no command")
-        print(f"coverage: {write_report(args.source, args.out)} process(es) read, report written to {args.out}", file=sys.stderr)
+        count = write_report(args.source, args.out)
+        if not count:
+            # every line would read "never executed": a report that would fail the gate on what was not measured
+            os.remove(args.out)
+            print("coverage: no process was measured, no report is written", file=sys.stderr)
+            return 1
+        print(f"coverage: {count} process(es) read, report written to {args.out}", file=sys.stderr)
         return 0
     if not command:
         p.error("give the command that runs the tests after --")
@@ -148,7 +160,11 @@ def main(argv: list[str] | None = None) -> int:
         code = run_measured(command, hits_dir)
         if args.out:
             count = write_report(hits_dir, args.out)
-            print(f"coverage: {count} process(es) measured, report written to {args.out}", file=sys.stderr)
+            if not count:
+                os.remove(args.out)
+                print("coverage: no process was measured, no report is written", file=sys.stderr)
+            else:
+                print(f"coverage: {count} process(es) measured, report written to {args.out}", file=sys.stderr)
     return code
 
 

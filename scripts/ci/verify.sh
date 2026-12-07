@@ -90,8 +90,8 @@ if [ -n "${BASE_REF:-}" ]; then
   else
     echo "== Gates of the pull request, run with the code of the pull request (the target branch does not carry them yet)"
   fi
-  if [ -n "$covdir" ]; then
-    python3 "$here/coverage.py" --from "$covdir/hits" --out "$covdir/report.lcov"
+  # no process measured, no report: the coverage gate then says it is unmeasured instead of failing on it
+  if [ -n "$covdir" ] && python3 "$here/coverage.py" --from "$covdir/hits" --out "$covdir/report.lcov"; then
     python3 "$gates" ci pr . --base "$BASE_REF" --coverage "$covdir/report.lcov"
   else
     python3 "$gates" ci pr . --base "$BASE_REF"
