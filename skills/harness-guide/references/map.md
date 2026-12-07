@@ -71,6 +71,7 @@ The `harness-ai` plugin installs the whole repository, so both command lines are
 | `harness commands` | the commands an agent does not guess: what the CI really runs |
 | `harness fresh` | what has aged: a skill citing a vanished file, a late harvest |
 | `harness place` | where a piece of a harness goes, from closed questions (`grid`, `one`, `plan`); `review` tells an existing piece as named concepts |
+| `harness try` | for a skill, agent or hook of a plugin this machine has installed: which copy is installed, the command that loads the working copy for one session, whether an update would bring the change. Runs nothing |
 | `harness report` | a one-page HTML assessment, always in the same format |
 | `harness serve` | a local page that follows the state (http://127.0.0.1:8787) |
 | `harness game` | the video-game profile: `loop` (the pieces of a game's development loop for its scale), `detect`, `set`, `command`, `run` (judges a run by its exit code, its error lines and the game's ready line), `runner`, `instructions`, `profile` |
