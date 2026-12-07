@@ -1,11 +1,13 @@
 {
   "schema": "harness-state/1",
   "repo": ".",
-  "date": "2026-11-22",
+  "date": "2026-12-07",
   "level": {
-    "reached": 1,
-    "name": "Framed",
-    "next": 2
+    "reached": 2,
+    "name": "Looped",
+    "next": 3,
+    "measured": 2,
+    "set_aside": 0
   },
   "target": {
     "level": null,
@@ -21,7 +23,8 @@
       "in_scope": true,
       "checks": [],
       "passed_checks": 0,
-      "total_checks": 0
+      "total_checks": 0,
+      "ignored_checks": 0
     },
     {
       "level": 1,
@@ -50,7 +53,7 @@
           "id": "L1.short",
           "label": "The loaded file is at most 60 lines",
           "passed": true,
-          "value": 49,
+          "value": 50,
           "next_action": null,
           "waits": false
         },
@@ -61,7 +64,7 @@
           "value": {
             "exists": true,
             "lines": 1,
-            "loaded_lines": 49,
+            "loaded_lines": 50,
             "is_stub": true
           },
           "next_action": null,
@@ -77,13 +80,14 @@
         }
       ],
       "passed_checks": 5,
-      "total_checks": 5
+      "total_checks": 5,
+      "ignored_checks": 0
     },
     {
       "level": 2,
       "name": "Looped",
       "summary": "The feedback loop runs: incidents become rules.",
-      "achieved": false,
+      "achieved": true,
       "in_scope": true,
       "checks": [
         {
@@ -106,21 +110,22 @@
           "id": "L2.marker_fresh",
           "label": "The harvest marker is less than 45 days old",
           "passed": true,
-          "value": 13,
+          "value": 0,
           "next_action": null,
           "waits": false
         },
         {
           "id": "L2.signal",
           "label": "The last harvest found at least one real signal: a review remark or a fixed agent change",
-          "passed": false,
-          "value": null,
-          "next_action": "No harvest has run yet: run harness-harvest once, it says whether a signal is already there.",
-          "waits": true
+          "passed": true,
+          "value": 1,
+          "next_action": null,
+          "waits": false
         }
       ],
-      "passed_checks": 3,
-      "total_checks": 4
+      "passed_checks": 4,
+      "total_checks": 4,
+      "ignored_checks": 0
     },
     {
       "level": 3,
@@ -165,7 +170,8 @@
         }
       ],
       "passed_checks": 3,
-      "total_checks": 4
+      "total_checks": 4,
+      "ignored_checks": 0
     },
     {
       "level": 4,
@@ -202,7 +208,10 @@
           "id": "L4.clean_prs",
           "label": "The last harvest sees agent PRs with no after-the-fact correction",
           "passed": false,
-          "value": null,
+          "value": {
+            "agent_prs": 109,
+            "S2": 1
+          },
           "next_action": "Each after-the-fact correction on an agent PR is a missing rule or guardrail: handle them.",
           "waits": true
         },
@@ -211,12 +220,13 @@
           "label": "The audit's \"cut the agent\" test passes",
           "passed": false,
           "value": null,
-          "next_action": "Move into scripts or CI the steps that exist only in prompts.",
+          "next_action": "Run harness-audit: its \"cut the agent\" test says whether a step lives only in a prompt.",
           "waits": false
         }
       ],
       "passed_checks": 3,
-      "total_checks": 5
+      "total_checks": 5,
+      "ignored_checks": 0
     }
   ],
   "layers": {
@@ -244,25 +254,24 @@
   "next_actions": [
     "Run harness-audit, write its JSON to .harness/audit.json, handle its urgent findings."
   ],
-  "waiting": [
-    "L2.signal"
-  ],
+  "waiting": [],
+  "ignored": [],
   "dangling": [],
   "facts": {
     "repo": ".",
-    "date": "2026-11-22",
+    "date": "2026-12-07",
     "instructions": {
       "files": {
         "AGENTS.md": {
           "exists": true,
-          "lines": 49,
-          "loaded_lines": 49,
+          "lines": 50,
+          "loaded_lines": 50,
           "is_stub": false
         },
         "CLAUDE.md": {
           "exists": true,
           "lines": 1,
-          "loaded_lines": 49,
+          "loaded_lines": 50,
           "is_stub": true
         },
         ".github/copilot-instructions.md": {
@@ -276,7 +285,7 @@
       "source": {
         "path": "AGENTS.md",
         "mode": "delegation",
-        "lines": 49,
+        "lines": 50,
         "rules_total": 9,
         "rules_guarded": 5,
         "rules_unguarded_marked": 4,
@@ -288,8 +297,8 @@
         "has_forbidden_section": true,
         "mentions_rule_convention": true,
         "harvest_marker": {
-          "date": "2026-11-09",
-          "ref": "init"
+          "date": "2026-12-07",
+          "ref": "faddeab"
         }
       }
     },
@@ -314,11 +323,23 @@
       "has_ci": true
     },
     "audit": null,
-    "harvest": null,
+    "harvest": {
+      "since": "2026-11-09",
+      "prs_scanned": 115,
+      "agent_prs": 109,
+      "counts": {
+        "S2": 1,
+        "S6": 8
+      },
+      "real_signals": 1,
+      "corrections_on_agent_prs": 1,
+      "errors": 0
+    },
     "unreadable": [],
-    "harvest_marker_age_days": 13,
+    "harvest_marker_age_days": 0,
     "config": {
-      "target_level": null
+      "target_level": null,
+      "ignored_checks": {}
     },
     "dangling": []
   }

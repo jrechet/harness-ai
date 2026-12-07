@@ -427,6 +427,30 @@ class MergeCommitTests(unittest.TestCase):
         self.assertEqual([e["url"] for e in fixes], ["https://gh/commit/f1"])
         self.assertNotIn(f"repos/{REPO}/commits/g1", fake.calls)   # not even read
 
+    def test_a_commit_of_another_pull_request_merged_with_a_merge_commit_is_not_a_fix(self):
+        """Found on this repository on 2026-12-07: merged with a merge commit, a pull request brings its
+        branch's commits into the default branch, and each one looked like a fix of every agent pull
+        request merged before it on a shared file."""
+        data = build_tiny()
+        work = commit("w1", "feat: the import screen", "bob", "2026-10-10T17:00:00Z")
+        data[f"repos/{REPO}/commits"].append(work)
+        data[f"repos/{REPO}/commits/w1"] = {**work, "files": [{"filename": "src/api/export.ts"}]}
+        data[f"repos/{REPO}/commits/w1/pulls"] = [pr(9, "feat: import screen", "bob", merged="2026-10-10T18:00:00Z")]
+        fixes, fake = self.fixes(data)
+        self.assertEqual([e["url"] for e in fixes], ["https://gh/commit/f1"])
+        self.assertNotIn(f"repos/{REPO}/commits/w1", fake.calls)          # its files are not even read
+
+    def test_a_commit_of_a_pull_request_that_is_a_fix_still_counts(self):
+        data = build_tiny()
+        work = commit("w1", "escape the separator too", "bob", "2026-10-10T17:00:00Z")
+        data[f"repos/{REPO}/commits"].append(work)
+        data[f"repos/{REPO}/commits/w1"] = {**work, "files": [{"filename": "src/api/export.ts"}]}
+        for title, body in (("fix: export escapes the separator", ""), ("Export follow-up", "Corrects #2.")):
+            with self.subTest(title=title):
+                data[f"repos/{REPO}/commits/w1/pulls"] = [{**pr(9, title, "bob", merged="2026-10-10T18:00:00Z"), "body": body}]
+                fixes, _ = self.fixes(data)
+                self.assertEqual(sorted(e["url"] for e in fixes), ["https://gh/commit/f1", "https://gh/commit/w1"])
+
     def test_a_commit_with_two_parents_is_a_merge_whatever_its_message(self):
         data = build_tiny()
         data[f"repos/{REPO}/commits"][2]["commit"]["message"] = "Bring the import work in"
