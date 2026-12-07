@@ -29,6 +29,9 @@ SHA_SHOWN = 12
 MAX_RECORD_BYTES = 2_000_000   # a record larger than this is not read: the answer is "not known"
 MAX_FOLDERS = 20_000           # folders looked at to find the plugins kept inside another
 SKIP_DIRS = {".git", "node_modules", "__pycache__"}
+# A repository's own settings can name a command that git runs while reading (a file-system monitor, an
+# external diff). This command reads folders it did not choose: those settings are switched off on every call.
+GIT_SAFE = ("-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "diff.external=")
 GIT_PLACE_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 MANIFEST = os.path.join(".claude-plugin", "plugin.json")
 MARKETPLACE = os.path.join(".claude-plugin", "marketplace.json")
@@ -47,7 +50,8 @@ def _json(path: str) -> Any:
 def _git(folder: str, *args: str) -> tuple[int, str]:
     env = {k: v for k, v in os.environ.items() if k not in GIT_PLACE_VARS}   # the folder asked for, not a hook's
     try:
-        done = subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=GIT_TIMEOUT, env=env)
+        done = subprocess.run(["git", *GIT_SAFE, "-C", folder, *args], capture_output=True, text=True,
+                              timeout=GIT_TIMEOUT, env=env)
     except (OSError, subprocess.SubprocessError):
         return 1, ""
     return done.returncode, done.stdout.strip()
@@ -137,7 +141,7 @@ def source_folder(home: str, marketplace: str | None) -> str | None:
     entry = known.get(marketplace) if isinstance(known, dict) and marketplace else None
     source = entry.get("source") if isinstance(entry, dict) else None
     if isinstance(source, dict) and source.get("source") == "directory" and isinstance(source.get("path"), str):
-        return source["path"]
+        return source["path"] if os.path.isabs(source["path"]) else None   # relative to what is not recorded
     return None
 
 
@@ -169,7 +173,7 @@ def change_state(plugin_root: str, base: str) -> dict[str, Any]:
     scope = ["--", ".", *inner_plugins(plugin_root)]
     if _git(plugin_root, "status", "--porcelain", *scope)[1]:
         return {"merged": False, "why": "it has changes that are not committed"}
-    if _git(plugin_root, "diff", "--quiet", base, *scope)[0] == 0:
+    if _git(plugin_root, "diff", "--quiet", "--no-ext-diff", base, *scope)[0] == 0:
         return {"merged": True, "why": f"it is the same as {base}"}
     if _git(plugin_root, "merge-base", "--is-ancestor", "HEAD", base)[0] == 0:
         return {"merged": True, "why": f"it is older than {base} and holds nothing {base} lacks"}
@@ -180,7 +184,7 @@ def behind(plugin_root: str, base: str, sha: str | None) -> bool | None:
     """Is the installed commit older than the base, for this plugin's files? None when it cannot be told."""
     if not _known(plugin_root, sha) or not _known(plugin_root, base):
         return None
-    return _git(plugin_root, "diff", "--quiet", str(sha), base, "--", ".", *inner_plugins(plugin_root))[0] != 0
+    return _git(plugin_root, "diff", "--quiet", "--no-ext-diff", str(sha), base, "--", ".", *inner_plugins(plugin_root))[0] != 0
 
 
 def folder_state(plugin_root: str, base: str, folder: str | None) -> dict[str, Any] | None:
@@ -196,7 +200,7 @@ def folder_state(plugin_root: str, base: str, folder: str | None) -> dict[str, A
     if not _known(plugin_root, commit) or not _known(plugin_root, base):
         return state                      # another clone, or no base: nothing is claimed
     scope = ["--", ".", *inner_plugins(plugin_root)]
-    state["behind"] = _git(plugin_root, "diff", "--quiet", commit, base, *scope)[0] != 0
+    state["behind"] = _git(plugin_root, "diff", "--quiet", "--no-ext-diff", commit, base, *scope)[0] != 0
     state["older"] = state["behind"] and _git(plugin_root, "merge-base", "--is-ancestor", commit, base)[0] == 0
     return state
 

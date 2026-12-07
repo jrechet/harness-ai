@@ -294,6 +294,37 @@ class MarketplaceFolderTests(TryCase):
         self.assertIsNone(self.result("skills/talk/SKILL.md")["folder"]["behind"])
         self.assertNotIn("pull --ff-only", self.run_try("skills/talk/SKILL.md")[1])
 
+    def test_a_command_planted_in_the_git_settings_of_either_folder_is_not_run(self):
+        # `git status` runs what core.fsmonitor names: a recorded folder must not get to run anything.
+        self.install(gitCommitSha=self.first)
+        path = self.folder()
+        sentinel = os.path.join(os.path.dirname(self.repo), "ran")
+        for where in (path, self.repo):
+            subprocess.run(["git", "-C", where, "config", "core.fsmonitor", f"touch '{sentinel}'; echo"], check=True)
+            subprocess.run(["git", "-C", where, "config", "diff.external", f"touch '{sentinel}'; true"], check=True)
+        self.assertEqual(self.run_try("skills/talk/SKILL.md")[0], 0)
+        self.assertFalse(os.path.exists(sentinel))
+
+    def test_a_folder_that_went_its_own_way_is_said_not_the_same_and_no_pull_is_printed(self):
+        self.install(gitCommitSha=self.first)
+        path = self.folder()
+        self.write("skills/talk/SKILL.md", "the folder's own\n", root=path)
+        for args in (["add", "-A"], ["commit", "-q", "-m", "own"]):
+            subprocess.run(["git", "-C", path, *args], check=True, capture_output=True, env={**os.environ, **GIT_ENV})
+        self.git("fetch", "-q", path, "HEAD")
+        self.write("skills/talk/SKILL.md", "main moves\n")
+        self.commit("main moves")
+        out = self.run_try("skills/talk/SKILL.md")[1]
+        self.assertIn("not the same as main for this plugin's files", out)
+        self.assertIn("Check out there what you want installed.", out)
+        self.assertNotIn("pull --ff-only", out)
+
+    def test_a_folder_recorded_as_a_relative_path_gets_no_claim(self):
+        self.install(gitCommitSha=self.first)
+        self.write("plugins/known_marketplaces.json", json.dumps(
+            {"shop": {"source": {"source": "directory", "path": "."}}}), root=self.home)
+        self.assertIsNone(self.result("skills/talk/SKILL.md")["folder"])
+
     def test_the_folder_is_only_read(self):
         self.install(gitCommitSha=self.first)
         path = self.folder()
