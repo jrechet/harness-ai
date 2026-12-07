@@ -92,13 +92,14 @@ class GuideTest(unittest.TestCase):
         last_heading = [line for line in guide().splitlines() if line.startswith("## ")][-1]
         self.assertIn("symptom that would make you need it", last_heading.lower())
 
-    def test_the_two_templates_are_placed_in_the_guide_as_flow_place_places_them(self):
+    def test_the_two_reference_templates_are_placed_in_the_guide_as_flow_place_places_them(self):
         # Since section 12.1 a template leaves its approvals open: the tables place the answered
         # files of fixtures/flow/definitions/, and the page says a fresh template is not answered.
         tables = placed_tables(guide())
         self.assertEqual(len(tables), 2, "decide.md must hold one step-by-step table per template")
         self.assertIn("A fresh template leaves its approvals open", guide())
-        for kind, table in zip(flow.TEMPLATES, tables):
+        # intake is a skill cut into states, walked through in from-a-skill.md, not a reference flow.
+        for kind, table in zip(("feature", "bug"), tables, strict=True):
             with self.subTest(template=kind):
                 real = [(step["state"], flow.TYPE_WORDS[step["type"]], step["says"])
                         for step in flow_place.place(files.answered_template(kind))["steps"]]

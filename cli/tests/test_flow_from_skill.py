@@ -228,6 +228,20 @@ class ReplayTests(InAFolder):
         self.assertEqual((code, out), (2, ""), err)
         self.assertNotIn("Traceback", err)
 
+    def test_a_number_json_cannot_write_is_still_equal_to_itself_and_is_never_printed(self):
+        # NaN is read by Python's json, never written by flow next: a run that holds one is left as it was,
+        # and the JSON answer refuses to print what is not JSON.
+        path = os.path.join(self.tmp.name, "seq.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write('{"start": {"state": "done", "visits": {}, "spent": {"dollars": NaN, "minutes": 0}, '
+                         '"seen": [], "reason": "approved"}, "events": [{"event": {"id": "x1", "type": "go"}, '
+                         '"expect": {"outcome": "refused", "reason": "run_ended", "state": "done"}}]}')
+        code, out, _ = self.run_flow("replay", self.flow_file(), path)
+        self.assertEqual(code, 0, out)
+        code, out, err = self.run_flow("replay", self.flow_file(), path, "--format", "json")
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertIn("NaN", err)
+
     def test_a_sequence_can_start_from_a_saved_run(self):
         run = {"state": "answer", "visits": {"intake": 1, "assign": 1, "type_check": 1, "question": 1, "answer": 1},
                "spent": {"dollars": 2, "minutes": 8}, "seen": ["a", "b", "c", "d"], "reason": None}

@@ -86,11 +86,12 @@ def steps_fault(definition: dict[str, Any], sequence: dict[str, Any]) -> str | N
 
 
 def _equal(wanted: Any, got: Any) -> bool:
-    """Equal as JSON values: true is not 1, 0 is not false, "1" is not 1; 2 and 2.0 are one number."""
+    """Equal as JSON values: true is not 1, 0 is not false, "1" is not 1; 2 and 2.0 are one number, and a NaN
+    Python's json read is equal to a NaN (a run left as it was must compare equal to itself)."""
     if isinstance(wanted, bool) or isinstance(got, bool):
         return type(wanted) is type(got) and wanted == got
     if isinstance(wanted, (int, float)) and isinstance(got, (int, float)):
-        return wanted == got
+        return wanted == got or (wanted != wanted and got != got)
     if isinstance(wanted, dict) and isinstance(got, dict):
         return wanted.keys() == got.keys() and all(_equal(wanted[key], got[key]) for key in wanted)
     if isinstance(wanted, list) and isinstance(got, list):

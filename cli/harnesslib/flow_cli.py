@@ -73,7 +73,8 @@ REPLAY_HELP = f"""The sequence file is one JSON object, the events of one ticket
 
 Exit 0: every event answered as expected. Exit 1: the first event answered otherwise is named, with
 what was expected and what came; the events after it are not played. Exit 2: a file that cannot be
-read, a sequence with a key it does not read, or a definition flow check refuses.
+read, a sequence with a key it does not read, a "visits" naming a step the flow does not have, a value
+nested too deep or a NaN in a JSON answer, or a definition flow check refuses.
 Nothing is run and no clock is read: each event goes through what flow next computes.
 {CLOSING_HELP}"""
 
@@ -283,11 +284,14 @@ def _replay_command(args: argparse.Namespace, definition: Any) -> int:
         raise ValueError(f"{args.sequence}: {fault}")
     try:   # the whole answer is built before a byte is written: a refusal leaves stdout empty
         result = flow_replay.replay(definition, sequence)
-        text = json.dumps({"file": args.file, "sequence": args.sequence, **result}, ensure_ascii=False, indent=2) \
-            + "\n" if args.format == "json" else flow_replay.render(result)
+        text = json.dumps({"file": args.file, "sequence": args.sequence, **result}, ensure_ascii=False, indent=2,
+                          allow_nan=False) + "\n" if args.format == "json" else flow_replay.render(result)
     except RecursionError as exc:
         raise ValueError(f"{args.sequence}: a value of the sequence is nested too deep to be copied or "
                          "compared; a run as flow next --save-run writes it is not") from exc
+    except ValueError as exc:   # only json.dumps raises it here: NaN or Infinity, which JSON has no way to write
+        raise ValueError(f"{args.sequence}: the answer would hold NaN or Infinity, which JSON cannot write; "
+                         "a run as flow next --save-run writes it holds neither") from exc
     sys.stdout.write(text)
     return 0 if result["passed"] else 1
 

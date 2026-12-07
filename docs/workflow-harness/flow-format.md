@@ -7,7 +7,7 @@ Nothing here runs an agent, a pipeline or a clock. The commands read the file an
 ## The order of work
 
 0. Before any file: `python3 cli/harness.py flow fit --questions`, then `flow fit <answers.json>`, says whether you need a workflow at all, which tool, and the published costs it copies from the pages, dated and sourced.
-1. `python3 cli/harness.py flow new feature` (or `bug`, or `intake`: read a ticket, assign it, check its type, ask a question, work, open a draft pull request) writes `.harness/flow/feature.json`, a starting definition. Its approvals have no `can_judge`: each waits for its judge's answer, and the flow stays at level 0 until every one is answered.
+1. `python3 cli/harness.py flow new feature` (or `bug`, or `intake`: read a ticket, assign it, check its type, ask a question, work, open a draft pull request, then a review written down and not run) writes `.harness/flow/<kind>.json`, a starting definition. Its approvals have no `can_judge`: each waits for its judge's answer, and the flow stays at level 0 until every one is answered.
 2. Edit that file: this page.
 3. `flow check <file>` refuses a flow that could loop, wait or spend without end, or reach a write that cannot be taken back with no gate that can refuse it. Each problem ends with the key to write. When the flow holds, it prints what bounds one run. `flow check --strict <file>` also refuses a key this page does not list.
 4. `flow place <file>` says where each step belongs, and whether one needs a workflow engine. With `--answers <answers.json>`, the answers file of `flow fit`, it also reads the symptoms measured on your runs.
