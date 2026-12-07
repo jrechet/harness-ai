@@ -93,6 +93,15 @@ class InventoryTests(ReviewCase):
         inv = review.inventory(self.repo)
         self.assertEqual(inv["skipped"], ["fixtures", "node_modules"])
 
+    def test_a_script_written_in_tsx_or_jsx_is_a_script_of_the_skill(self):
+        # A skill whose only code is a .tsx file was listed "without script": told it guarantees nothing in code.
+        self.full()
+        write(self.repo, ".claude/skills/release/scripts/panel.tsx", "export const x = 1\n")
+        write(self.repo, ".claude/skills/release/scripts/old.jsx", "export const y = 1\n")
+        write(self.repo, ".claude/skills/release/notes.txt", "tsx and jsx are named here\n")
+        release = review.inventory(self.repo)["kinds"]["skills"][0]
+        self.assertEqual((release["files"], release["scripts"]), (4, 2))
+
     def test_a_skill_says_what_its_folder_holds_and_families_are_summed(self):
         self.full()
         write(self.repo, ".claude/skills/release/scripts/bump.py", "print(1)\n")
