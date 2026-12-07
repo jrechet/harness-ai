@@ -9,13 +9,14 @@ A sequence is the format of fixtures/flow/sequences, without the keys that name 
                             "visits": {...}, "spent": {...}, "remaining": {...}, "over_budget": bool,
                             "seen": [...]}, "note": "..."}]}
 
-`outcome` and `state` are needed; `reason` and the others are compared when they are written; `visits`
-names only the steps it cares about. The definition is the file given, never one the sequence names.
+`outcome` and `state` are needed; `reason` and the others are compared when they are written, as JSON
+values (true is not 1); `visits` names only the steps it cares about, each a step of the flow. The definition is the file given, never one the sequence names.
 Nothing is run, written or read from a clock: each event goes through `flow.next_state`, the same
 function `flow next` calls."""
 from __future__ import annotations
 
 import copy
+import json
 from typing import Any
 
 from . import flow
@@ -45,8 +46,7 @@ def _entry_fault(number: int, entry: Any) -> str | None:
     for key in NEEDED:
         if key not in expect:
             return f'the "expect" of event {number} needs "{key}"'
-    visits = expect.get("visits")
-    if visits is not None and not isinstance(visits, dict):
+    if "visits" in expect and not isinstance(expect["visits"], dict):
         return f'the "visits" of event {number} is not an object: step name → count'
     return None
 
@@ -75,19 +75,56 @@ def sequence_fault(sequence: Any) -> str | None:
     return None
 
 
+def steps_fault(definition: dict[str, Any], sequence: dict[str, Any]) -> str | None:
+    """A step named under "visits" that the flow does not have: such a count would pass whatever happens."""
+    states = definition.get("states") if isinstance(definition.get("states"), dict) else {}
+    for number, entry in enumerate(sequence["events"], 1):
+        for name in entry["expect"].get("visits", {}):
+            if name not in states:
+                return f'the "visits" of event {number} names the step "{name}", which this flow does not have'
+    return None
+
+
+def _equal(wanted: Any, got: Any) -> bool:
+    """Equal as JSON values: true is not 1, 0 is not false, "1" is not 1; 2 and 2.0 are one number."""
+    if isinstance(wanted, bool) or isinstance(got, bool):
+        return type(wanted) is type(got) and wanted == got
+    if isinstance(wanted, (int, float)) and isinstance(got, (int, float)):
+        return wanted == got
+    if isinstance(wanted, dict) and isinstance(got, dict):
+        return wanted.keys() == got.keys() and all(_equal(wanted[key], got[key]) for key in wanted)
+    if isinstance(wanted, list) and isinstance(got, list):
+        return len(wanted) == len(got) and all(_equal(a, b) for a, b in zip(wanted, got))
+    return type(wanted) is type(got) and wanted == got
+
+
+def _shown(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _owned(run: Any) -> Any:
+    """The part of a run `next_state` keeps: a key no run has is dropped by it, which is not a change."""
+    if not isinstance(run, dict):
+        return run
+    kept = {key: run.get(key) for key in flow.RUN_KEYS}
+    if isinstance(kept["spent"], dict):
+        kept["spent"] = {unit: kept["spent"].get(unit) for unit in flow.UNITS}
+    return kept
+
+
 def differences(given_run: Any, answer: dict[str, Any], expect: dict[str, Any]) -> list[str]:
     """What the answer of `next_state` does not do that the sequence expects, one phrase each."""
     run, found = answer["run"], []
 
     def differ(what: str, wanted: Any, got: Any) -> None:
-        if wanted != got:
-            found.append(f"{what}: expected {wanted}, got {got}")
+        if not _equal(wanted, got):
+            found.append(f"{what}: expected {_shown(wanted)}, got {_shown(got)}")
 
     differ("outcome", expect["outcome"], answer["outcome"])
     if "reason" in expect:
         differ("reason", expect["reason"], answer["reason"])
     differ("state", expect["state"], run.get("state") if isinstance(run, dict) else None)
-    if answer["outcome"] in UNCHANGED and run != given_run:
+    if answer["outcome"] in UNCHANGED and not _equal(_owned(given_run), _owned(run)):
         found.append(f"the run: a {answer['outcome']} event must leave it as it was, and it changed")
     visits = run.get("visits") if isinstance(run, dict) and isinstance(run.get("visits"), dict) else {}
     for state, count in (expect.get("visits") or {}).items():

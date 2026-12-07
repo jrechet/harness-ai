@@ -99,7 +99,8 @@ question agent - question_posted>answer
 answer gate - go>work not_now>stopped(declined)
 work agent 3 work_written>checks premise_changed>stopped(premise_changed)
 checks code - checks_passed>draft_pr checks_failed>work
-draft_pr code - pr_opened>done[draft_pr](draft_open)
+draft_pr code - pr_opened>review[draft_pr]
+review gate - approved>done(approved) changes_requested>work
 """
 TEMPLATE_FACTS = {
     "feature": {"table": FEATURE_TABLE, "start": "ready", "stop_at": "ready_pr",
@@ -126,7 +127,7 @@ TEMPLATE_FACTS = {
     "intake": {"table": INTAKE_TABLE, "start": "intake", "stop_at": "draft_pr",
                "budget": {"dollars": 10, "minutes": 120},
                "premise": {"work"},
-               "shows": {"answer": "the question"},
+               "shows": {"answer": "the question", "review": "the pull request"},
                "writes": {"intake": [("the run record", "run-{ticket}")],
                           "assign": [("the assignee", "assignee-{ticket}")],
                           "question": [("the question", "question-{ticket}")],

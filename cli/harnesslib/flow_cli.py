@@ -278,8 +278,17 @@ def _replay_command(args: argparse.Namespace, definition: Any) -> int:
     if problems:
         _emit_check(args.format, args.file, definition, problems)
         return 2
-    result = flow_replay.replay(definition, sequence)
-    _emit(args.format, {"file": args.file, "sequence": args.sequence, **result}, flow_replay.render(result))
+    fault = flow_replay.steps_fault(definition, sequence)
+    if fault:
+        raise ValueError(f"{args.sequence}: {fault}")
+    try:   # the whole answer is built before a byte is written: a refusal leaves stdout empty
+        result = flow_replay.replay(definition, sequence)
+        text = json.dumps({"file": args.file, "sequence": args.sequence, **result}, ensure_ascii=False, indent=2) \
+            + "\n" if args.format == "json" else flow_replay.render(result)
+    except RecursionError as exc:
+        raise ValueError(f"{args.sequence}: a value of the sequence is nested too deep to be copied or "
+                         "compared; a run as flow next --save-run writes it is not") from exc
+    sys.stdout.write(text)
     return 0 if result["passed"] else 1
 
 

@@ -154,9 +154,24 @@
       ],
       "on": {
         "pr_opened": {
-          "to": "done",
-          "reason": "draft_open",
+          "to": "review",
           "reaches": "draft_pr"
+        }
+      }
+    },
+    "review": {
+      "type": "gate",
+      "does": "A reviewer reads the pull request against the ticket and the answer to the question: approve it, or ask for changes",
+      "judge": "a reviewer who did not request the change",
+      "shows": "the pull request",
+      "deadline_hours": 72,
+      "on": {
+        "approved": {
+          "to": "done",
+          "reason": "approved"
+        },
+        "changes_requested": {
+          "to": "work"
         }
       }
     }

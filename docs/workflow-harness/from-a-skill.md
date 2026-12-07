@@ -16,7 +16,7 @@ A skill a team could have, in six sentences:
 
 > 1. Read the Jira ticket. 2. Assign it to the person on duty. 3. If it is not a Story, stop. 4. Ask the reporter the question the work depends on, and wait for the answer. 5. Do the work on a branch and run the checks. 6. Open a draft pull request.
 
-Each sentence becomes one or two states. The template `intake` is that skill, already cut:
+Each sentence becomes one or two states. The template `intake` is that skill, already cut, with one step the skill leaves unsaid: a person reviews the pull request. A run stops on purpose once the draft pull request is open; the review is written down but not run, until the team moves the stop point later (`stop_at`).
 
 | Sentence | State | Who does it | Events, and where they lead |
 |---|---|---|---|
@@ -27,7 +27,8 @@ Each sentence becomes one or two states. The template `intake` is that skill, al
 | 4 | `answer` | a person decides | `go` → `work` · `not_now` → stopped |
 | 5 | `work` | an agent, at most 3 rounds, checks its facts first | `work_written` → `checks` · `premise_changed` → stopped |
 | 5 | `checks` | a program | `checks_passed` → `draft_pr` · `checks_failed` → `work` |
-| 6 | `draft_pr` | a program | `pr_opened` → done (draft_open) |
+| 6 | `draft_pr` | a program | `pr_opened` → `review`, and the run stops there on purpose |
+| after | `review` | a person decides | `approved` → done · `changes_requested` → `work` |
 
 Three translations every skill needs:
 
@@ -44,14 +45,14 @@ python3 cli/harness.py flow check --strict .harness/flow/intake.json
 
 Edit the file with your names ([flow-format.md](flow-format.md), key by key): Jira in the sentences, the person on duty, who answers the question. `flow check` refuses a flow that could loop, wait or spend without end. `--strict` also refuses a key the format does not read, such as `when`, `command` or `if`: without it such a key is silently ignored, and a reader believes a condition is checked when nothing reads it. The skill `flow-map` does these steps with you, starting from your SKILL.md.
 
-`flow place .harness/flow/intake.json` then says where each step lives: the gate waits until its judge says they can judge what they are shown (`can_judge`), a question flow-place asks them.
+`flow place .harness/flow/intake.json` then says where each step lives: each gate (the answer, the review) waits until its judge says they can judge what they are shown (`can_judge`), a question the skill `flow-place` asks them.
 
 ## 4. Replay recorded tickets: the tests of your flow
 
 A sequence is one ticket, event by event, with what each event must give. `flow replay` plays it on your file and stops at the first answer that differs.
 
 ```json
-{"about": "a Story, the reporter says go, the checks fail once", "start": "new",
+{"about": "a Bug sent to a flow that takes Stories: the run stops at the type check", "start": "new",
  "events": [
   {"event": {"id": "J-7:intake:1:ticket_read", "type": "ticket_read", "payload": {"dollars": 0, "minutes": 1}},
    "expect": {"outcome": "moved", "state": "assign"}},
@@ -62,10 +63,10 @@ A sequence is one ticket, event by event, with what each event must give. `flow 
 ```
 
 ```
-python3 cli/harness.py flow replay .harness/flow/intake.json .harness/flow/sequences/bug-ticket.json
+python3 cli/harness.py flow replay .harness/flow/intake.json .harness/flow/sequences/wrong-type.json
 ```
 
-Exit 0: every event answered as expected. Exit 1: the first event that differs is named, with what was expected and what came. Exit 2: a file that cannot be read, or a flow `flow check` refuses. `outcome` and `state` are needed in each `expect`; `reason`, `visits`, `spent`, `remaining`, `over_budget` and `seen` are compared when written. Keep one sequence per path that matters (the happy path, the wrong type, the answer "not now", the checks failing three times) and run them in your CI: a change to the file that breaks a path fails there.
+Exit 0: every event answered as expected. Exit 1: the first event that differs is named, with what was expected and what came. Exit 2: a file that cannot be read, or a flow `flow check` refuses. `outcome` and `state` are needed in each `expect`; `reason`, `visits`, `spent`, `remaining`, `over_budget` and `seen` are compared when written, as JSON values (`true` is not `1`). A step named under `visits` must be a step of the flow. Keep one sequence per path that matters (the happy path, the wrong type, the answer "not now", the checks failing three times) and run them in your CI: a change to the file that breaks a path fails there.
 
 ## 5. How your code calls it
 
@@ -74,7 +75,7 @@ Your program is the loop. For each event of a ticket:
 1. Build the event: `{"id": "<ticket>:<step>:<round>:<what happened>", "type": "<event>", "payload": {"dollars": <cost>, "minutes": <time>}}`. The payload is needed when a program or agent step ends; 0 is a cost.
 2. Ask what happens: `python3 cli/harness.py flow next .harness/flow/intake.json --event event.json --run run.json --save-run run.json --format json` (`--new` instead of `--run` for the first event of a ticket). Or, from Python, `flow.next_state(definition, run, event)` from `cli/harnesslib/flow.py`, the same pure function: no clock, no file, no network.
 3. Read the answer: `outcome` (`moved`, `done`, `stopped`, `duplicate`, `refused`), `run.state`, what is left of the budget. Exit 1 means refused or stopped.
-4. Do the step `run.state` names, yourself: for `assign`, your call to Jira; for `question` and `work`, your agent with the step's sentence (for example `claude -p`); for `answer`, nothing: you post the question and wait for the reporter's answer, which comes back as the next event.
+4. Do the step `run.state` names, yourself: for `assign`, your call to Jira; for `question` and `work`, your agent with the step's sentence (for example `claude -p`); for `answer`, nothing: the step `question` already put the question on the ticket; you wait for the reporter's answer, which comes back as the next event (`go`, `not_now`, or `deadline_passed` with `"at": {"state": "answer", "visit": 1}` when your program sees the 72 hours pass).
 5. Keep `run.json` for the ticket, where your program finds it again: a file, a field on the ticket. The same event delivered twice is counted once (`duplicate`).
 
 The [format page](flow-format.md#trying-it-by-hand-events-and-the-run) gives the event keys in full.
@@ -93,4 +94,4 @@ Not built, and yours today:
 
 ## 7. What this page does not prove
 
-Nothing here ran on a real Jira. The template `intake` is the example above written as a file; its budget (10 dollars, 120 minutes), its cap of 3 rounds and its 72 hours are starting values, not measured costs. Replaying a sequence proves the file answers each event as the sequence says, not that the steps behind it work.
+Nothing here ran on a real Jira. The template `intake` is the example above written as a file; its budget (10 dollars, 120 minutes), its cap of 3 rounds and its 72 hours are starting values, not measured costs, and the judges of its two gates are the template's wording, not a person of your team. Replaying a sequence proves the file answers each event as the sequence says, not that the steps behind it work.

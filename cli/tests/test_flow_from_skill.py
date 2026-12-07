@@ -75,7 +75,7 @@ class StrictCheckTests(InAFolder):
     def test_every_level_of_the_file_is_read(self):
         for where, key, expected in (("", "owner", "owner"), ("states.assign", "command", "states.assign.command"),
                                      ("states.type_check.on.right_type", "if", "states.type_check.on.right_type.if"),
-                                     ("states.assign.writes.0", "who", "states.assign.writes.0.who"),
+                                     ("states.assign.writes.0", "who", "states.assign.writes[0].who"),
                                      ("budget", "tokens", "budget.tokens")):
             with self.subTest(key=key):
                 definition = self.with_key(where, key) if where else {**flow.new("intake"), key: "x"}
@@ -114,6 +114,9 @@ class StrictCheckTests(InAFolder):
         self.assertEqual([p["code"] for p in problems], codes)
 
 
+DEPTH = 600   # json reads it; a recursive copy or comparison of it does not fit in the default stack
+
+
 class ReplayTests(InAFolder):
     def flow_file(self, definition: dict | None = None) -> str:
         return self.path("flow.json", definition or flow.new("intake"))
@@ -132,7 +135,7 @@ class ReplayTests(InAFolder):
                     {"event": ev(8, "work_written"), "expect": {"outcome": "moved", "reason": None, "state": "checks"}},
                     {"event": ev(9, "checks_passed"), "expect": {"outcome": "moved", "reason": None,
                                                                   "state": "draft_pr"}},
-                    {"event": ev(10, "pr_opened"), "expect": {"outcome": "done", "reason": "draft_open",
+                    {"event": ev(10, "pr_opened"), "expect": {"outcome": "done", "reason": "stop_point",
                                                                "state": "done",
                                                                "spent": {"dollars": 4.5, "minutes": 18}}}]}
 
@@ -148,8 +151,8 @@ class ReplayTests(InAFolder):
         code, out, _ = self.run_flow("replay", self.flow_file(), self.path("seq.json", sequence))
         self.assertEqual(code, 1)
         self.assertIn("Event 3 (wrong_type)", out)
-        self.assertIn("state: expected question, got stopped", out)
-        self.assertIn("reason: expected None, got wrong_type", out)
+        self.assertIn('state: expected "question", got "stopped"', out)
+        self.assertIn('reason: expected null, got "wrong_type"', out)
         self.assertIn("The 7 events after it were not played.", out)
         document = json.loads(self.run_flow("replay", self.flow_file(), self.path("seq.json", sequence),
                                             "--format", "json")[1])
@@ -159,7 +162,7 @@ class ReplayTests(InAFolder):
         for field, value, said in (("visits", {"work": 1}, "visits of work: expected 1, got 2"),
                                    ("spent", {"dollars": 1, "minutes": 1}, "spent: expected"),
                                    ("remaining", {"dollars": 0, "minutes": 0}, "remaining: expected"),
-                                   ("over_budget", True, "over_budget: expected True, got False"),
+                                   ("over_budget", True, "over_budget: expected true, got false"),
                                    ("seen", [], "seen: expected [], got")):
             with self.subTest(field=field):
                 sequence = self.happy()
@@ -176,6 +179,54 @@ class ReplayTests(InAFolder):
             {"event": ev(2, "go"), "expect": {"outcome": "refused", "reason": "event_not_expected", "state": "assign"}}]
         code, out, _ = self.run_flow("replay", self.flow_file(), self.path("seq.json", sequence))
         self.assertEqual(code, 0, out)
+
+    def test_a_value_of_another_json_type_is_another_value(self):
+        # 0 is not false, 1 is not true, "1" is not 1: what a reader of the file sees, the comparison sees.
+        for field, value, said in (("over_budget", 0, "over_budget: expected 0, got false"),
+                                   ("visits", {"assign": True}, "visits of assign: expected true, got 1"),
+                                   ("visits", {"assign": "1"}, 'visits of assign: expected "1", got 1'),
+                                   ("spent", {"dollars": 0.5, "minutes": True}, "spent: expected")):
+            sequence = self.happy()
+            sequence["events"] = sequence["events"][:1]
+            sequence["events"][0]["expect"][field] = value
+            with self.subTest(field=field, value=value):
+                code, out, _ = self.run_flow("replay", self.flow_file(), self.path("seq.json", sequence))
+                self.assertEqual(code, 1, out)
+                self.assertIn(said, out)
+        sequence = self.happy()
+        sequence["events"] = sequence["events"][:1]
+        sequence["events"][0]["expect"].update(spent={"dollars": 0.5, "minutes": 2.0}, over_budget=False)
+        self.assertEqual(self.run_flow("replay", self.flow_file(), self.path("seq.json", sequence))[0], 0)
+
+    def test_visits_must_name_steps_of_the_flow(self):
+        for visits, said in ((None, '"visits"'), ({"wrok": 0}, '"wrok"')):
+            sequence = self.happy()
+            sequence["events"][0]["expect"]["visits"] = visits
+            with self.subTest(visits=visits):
+                code, out, err = self.run_flow("replay", self.flow_file(), self.path("seq.json", sequence))
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertIn(said, err)
+
+    def test_a_key_of_the_start_run_that_no_run_has_does_not_fail_a_repeated_event(self):
+        run = {"state": "assign", "visits": {"intake": 1, "assign": 1}, "spent": {"dollars": 0, "minutes": 1},
+               "seen": ["T-1:1:ticket_read"], "reason": None, "note": "saved by hand"}
+        sequence = {"start": run, "events": [
+            {"event": ev(1, "ticket_read"), "expect": {"outcome": "duplicate", "state": "assign"}},
+            {"event": ev(9, "nonsense"), "expect": {"outcome": "refused", "state": "assign"}}]}
+        code, out, _ = self.run_flow("replay", self.flow_file(), self.path("seq.json", sequence))
+        self.assertEqual(code, 0, out)
+
+    def test_a_start_run_nested_too_deep_is_refused_not_crashed(self):
+        run = ('{"state": "assign", "visits": {"intake": 1, "assign": 1}, "spent": {"dollars": 0, "minutes": 1}, '
+               '"seen": [], "reason": null, "note": ' + '{"x": ' * DEPTH + "{}" + "}" * DEPTH + "}")
+        event = json.dumps({"event": ev(2, "assigned"), "expect": {"outcome": "moved", "state": "type_check"}})
+        path = os.path.join(self.tmp.name, "seq.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write('{"start": ' + run + ', "events": [' + event + "]}")
+        json.loads(open(path, encoding="utf-8").read())
+        code, out, err = self.run_flow("replay", self.flow_file(), path)
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertNotIn("Traceback", err)
 
     def test_a_sequence_can_start_from_a_saved_run(self):
         run = {"state": "answer", "visits": {"intake": 1, "assign": 1, "type_check": 1, "question": 1, "answer": 1},
@@ -244,16 +295,26 @@ class IntakeTemplateTests(InAFolder):
         definition = flow.new("intake")
         self.assertEqual([(name, state["type"]) for name, state in definition["states"].items()],
                          [("intake", "code"), ("assign", "code"), ("type_check", "code"), ("question", "agent"),
-                          ("answer", "gate"), ("work", "agent"), ("checks", "code"), ("draft_pr", "code")])
+                          ("answer", "gate"), ("work", "agent"), ("checks", "code"), ("draft_pr", "code"),
+                          ("review", "gate")])
         self.assertEqual(definition["states"]["type_check"]["on"],
                          {"right_type": {"to": "question"}, "wrong_type": {"to": "stopped", "reason": "wrong_type"}})
         self.assertEqual(definition["states"]["answer"]["shows"], "the question")
 
-    def test_only_the_judge_of_the_question_is_left_to_the_team(self):
+    def test_only_the_judges_of_its_two_gates_are_left_to_the_team(self):
         definition = flow.new("intake")
-        self.assertEqual(flow_place.waiting(definition), ["answer"])
-        definition["states"]["answer"]["can_judge"] = "yes"
+        self.assertEqual(flow_place.waiting(definition), ["answer", "review"])
+        for gate in ("answer", "review"):
+            definition["states"][gate]["can_judge"] = "yes"
         self.assertTrue(flow_place.place(definition)["passed"])
+
+    def test_it_says_where_a_run_stops_and_what_is_only_described(self):
+        self.assertEqual(flow.stop_steps(flow.new("intake")), ["draft_pr"])
+        self.assertEqual(flow.beyond_stop(flow.new("intake")), ["review"])
+        code, out, err = self.run_flow("new", "intake", "--out", os.path.join(self.tmp.name, "i.json"))
+        self.assertEqual(code, 0, err)
+        line = [row for row in out.splitlines() if row.startswith("- draft_pr")][0]
+        self.assertIn("a run stops here on purpose", line)
 
 
 if __name__ == "__main__":

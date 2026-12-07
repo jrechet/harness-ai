@@ -497,7 +497,8 @@ def _unknown(level: str, value: Any, where: str, owner: str) -> list[dict[str, s
 
 
 def unknown_keys(definition: Any) -> list[dict[str, str]]:
-    """The keys of a definition the format does not read, `unknown_key` each, in file order. `check` ignores
+    """The keys of a definition the format does not read, `unknown_key` each: the top level, the budget,
+    then each step in file order with its own keys, its transitions and its writes. `check` ignores
     them; `flow check --strict` refuses them. Nothing for a file that is `malformed`. Never raises."""
     if _malformed_problems(definition):
         return []
@@ -510,7 +511,7 @@ def unknown_keys(definition: Any) -> list[dict[str, str]]:
                               f"The transition on {event} of step {name}")
         writes = state.get("writes")
         for number, entry in enumerate(writes if isinstance(writes, list) else []):
-            found += _unknown("write", entry, f"states.{name}.writes.{number}", f"Write {number} of step {name}")
+            found += _unknown("write", entry, f"states.{name}.writes[{number}]", f"Write {number} of step {name}")
     return found
 
 
