@@ -29,6 +29,9 @@ SHA_SHOWN = 12
 MAX_RECORD_BYTES = 2_000_000   # a record larger than this is not read: the answer is "not known"
 MAX_FOLDERS = 20_000           # folders looked at to find the plugins kept inside another
 SKIP_DIRS = {".git", "node_modules", "__pycache__"}
+# A repository's own settings can name a command that git runs while reading (a file-system monitor, an
+# external diff). This command reads folders it did not choose: those settings are switched off on every call.
+GIT_SAFE = ("-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "diff.external=")
 GIT_PLACE_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 MANIFEST = os.path.join(".claude-plugin", "plugin.json")
 MARKETPLACE = os.path.join(".claude-plugin", "marketplace.json")
@@ -47,7 +50,8 @@ def _json(path: str) -> Any:
 def _git(folder: str, *args: str) -> tuple[int, str]:
     env = {k: v for k, v in os.environ.items() if k not in GIT_PLACE_VARS}   # the folder asked for, not a hook's
     try:
-        done = subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=GIT_TIMEOUT, env=env)
+        done = subprocess.run(["git", *GIT_SAFE, "-C", folder, *args], capture_output=True, text=True,
+                              timeout=GIT_TIMEOUT, env=env)
     except (OSError, subprocess.SubprocessError):
         return 1, ""
     return done.returncode, done.stdout.strip()
@@ -131,6 +135,16 @@ def marketplace_source(home: str, marketplace: str | None) -> str | None:
     return None
 
 
+def source_folder(home: str, marketplace: str | None) -> str | None:
+    """The folder a marketplace was added from, when the machine records one."""
+    known = _json(os.path.join(home, "plugins", "known_marketplaces.json"))
+    entry = known.get(marketplace) if isinstance(known, dict) and marketplace else None
+    source = entry.get("source") if isinstance(entry, dict) else None
+    if isinstance(source, dict) and source.get("source") == "directory" and isinstance(source.get("path"), str):
+        return source["path"] if os.path.isabs(source["path"]) else None   # relative to what is not recorded
+    return None
+
+
 def inner_plugins(plugin_root: str) -> list[str]:
     """The plugins kept inside this one, as git pathspecs that leave them out: their changes are not its own."""
     found, seen = [], 0
@@ -159,7 +173,7 @@ def change_state(plugin_root: str, base: str) -> dict[str, Any]:
     scope = ["--", ".", *inner_plugins(plugin_root)]
     if _git(plugin_root, "status", "--porcelain", *scope)[1]:
         return {"merged": False, "why": "it has changes that are not committed"}
-    if _git(plugin_root, "diff", "--quiet", base, *scope)[0] == 0:
+    if _git(plugin_root, "diff", "--quiet", "--no-ext-diff", base, *scope)[0] == 0:
         return {"merged": True, "why": f"it is the same as {base}"}
     if _git(plugin_root, "merge-base", "--is-ancestor", "HEAD", base)[0] == 0:
         return {"merged": True, "why": f"it is older than {base} and holds nothing {base} lacks"}
@@ -170,7 +184,43 @@ def behind(plugin_root: str, base: str, sha: str | None) -> bool | None:
     """Is the installed commit older than the base, for this plugin's files? None when it cannot be told."""
     if not _known(plugin_root, sha) or not _known(plugin_root, base):
         return None
-    return _git(plugin_root, "diff", "--quiet", str(sha), base, "--", ".", *inner_plugins(plugin_root))[0] != 0
+    return _git(plugin_root, "diff", "--quiet", "--no-ext-diff", str(sha), base, "--", ".", *inner_plugins(plugin_root))[0] != 0
+
+
+def folder_state(plugin_root: str, base: str, folder: str | None) -> dict[str, Any] | None:
+    """What the marketplace folder holds, compared with the base for this plugin's files. An update copies that
+    folder as it stands: behind, it installs an old copy. None when the folder is not one git can read."""
+    if not folder or not os.path.isdir(folder):
+        return None
+    code, commit = _git(folder, "rev-parse", "HEAD")
+    if code != 0 or not commit:
+        return None
+    state: dict[str, Any] = {"path": folder, "commit": commit, "behind": None, "older": None,
+                             "dirty": bool(_git(folder, "status", "--porcelain")[1])}
+    if not _known(plugin_root, commit) or not _known(plugin_root, base):
+        return state                      # another clone, or no base: nothing is claimed
+    scope = ["--", ".", *inner_plugins(plugin_root)]
+    state["behind"] = _git(plugin_root, "diff", "--quiet", "--no-ext-diff", commit, base, *scope)[0] != 0
+    state["older"] = state["behind"] and _git(plugin_root, "merge-base", "--is-ancestor", commit, base)[0] == 0
+    return state
+
+
+def _folder_lines(result: dict[str, Any]) -> list[str]:
+    folder = result.get("folder")
+    if not folder:
+        return []
+    lines = []
+    if folder["behind"]:
+        how = "older than" if folder["older"] else "not the same as"
+        lines.append(f"- First, the marketplace folder: {folder['path']} is at commit {folder['commit'][:SHA_SHOWN]},"
+                     f" {how} {result['base']} for this plugin's files. An update installs what that folder holds,"
+                     " so it would install that copy." + (" Bring it up to date:" if folder["older"] else
+                                                          " Check out there what you want installed."))
+        if folder["older"]:
+            lines.append(f"    git -C {shlex.quote(folder['path'])} pull --ff-only")
+    if folder["dirty"]:
+        lines.append(f"- {folder['path']} has changes that are not committed: an update may install them.")
+    return lines
 
 
 def build(path: str, home: str, base: str) -> dict[str, Any]:
@@ -185,7 +235,8 @@ def build(path: str, home: str, base: str) -> dict[str, Any]:
         copy["behind"] = behind(root, base, copy["gitCommitSha"])
     return {"path": path, "plugin": name, "root": root, "marketplace": marketplace, "base": base,
             "installed": copies, "installed_unknown": why, "source": marketplace_source(home, marketplace),
-            "change": change_state(root, base)}
+            "change": change_state(root, base),
+            "folder": folder_state(root, base, source_folder(home, marketplace))}
 
 
 def _copy_line(copy: dict[str, Any]) -> str:
@@ -216,6 +267,7 @@ def _update_lines(result: dict[str, Any]) -> list[str]:
         return lines
     if change["merged"] is None:
         lines.append(f"- Not known whether an update would bring the change: {change['why']}.{reads}")
+    lines += _folder_lines(result)
     for key in sorted({c["key"] for c in copies}):
         lines += [f"    claude plugin marketplace update {key.split('@', 1)[1]}", f"    claude plugin update {key}"]
     lines.append("- Then a new session, or `/reload-plugins` in one already open. Ask the user before running them: the installed copy serves every session"
