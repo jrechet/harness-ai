@@ -337,7 +337,7 @@ Not verified in this study: nothing was prototyped; only the sources of the four
 ## 9. Questions
 
 1. **Language.** Keep `harness flow` in Python, standard library only, for the first version? Default: yes.
-2. **Rust.** Do you want the four run commands rewritten as one Rust binary (epic 8) as soon as epic 3 works, whatever the measurements say, to learn and to ship one binary? Default: no; it opens when a team's runners have no Python or when you ask. Either way the contract and the first slice are the same.
+2. **Rust.** Do you want the four run commands rewritten as one Rust binary (epic 8) as soon as epic 3 works, whatever the measurements say, to learn and to ship one binary? Default: no; it opens when a team's runners have no Python or when you ask. Either way the contract and the first slice are the same. **Answered by the owner on 2026-12-07: no** (issue 150 closed, plan row N34).
 3. **A third plugin.** `harness-flow`, beside `harness-ai` and `ai-sdlc`, sharing the CLI? Default: yes.
 4. **Order with `harness-team`.** Build slice 1 of this proposal first, since it needs no forge, and build the forge reader once when the first of the two reaches it? Default: yes.
 5. **First real flow.** This repository, the bug flow, stopping at `root_cause`, comments only, started only by a label you set? Default: yes.
