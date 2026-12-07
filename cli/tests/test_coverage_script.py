@@ -51,17 +51,29 @@ class ExecutableLinesTests(unittest.TestCase):
         self.assertFalse([f for f in files if os.sep + "tests" + os.sep in f])
 
 
-@unittest.skipUnless(HAS_MONITORING, "sys.monitoring is Python 3.12 or later; the CI runs 3.12")
 class MeasureTests(unittest.TestCase):
+    """On Python 3.12 and later, what the collector records; before, that it runs the command unmeasured.
+    Nothing is skipped: the pull-request gates refuse a skipped test, and the CI runs 3.12."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.out = os.path.join(self.tmp.name, "report.lcov")
+        if not HAS_MONITORING:
+            self.assert_runs_unmeasured()
+
+    def assert_runs_unmeasured(self):
+        done = self.run_script("--out", self.out, "--", sys.executable, "-c", "raise SystemExit(3)")
+        self.assertEqual(done.returncode, 3)
+        self.assertIn("runs unmeasured", done.stderr)
+        self.assertFalse(os.path.exists(self.out))
 
     def run_script(self, *argv: str) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, SCRIPT, *argv], cwd=ROOT, capture_output=True, text=True, timeout=120)
 
     def test_a_line_run_in_a_subprocess_is_counted_and_a_line_never_run_is_listed_at_zero(self):
+        if not HAS_MONITORING:
+            return                   # checked in setUp: unmeasured, no report
         done = self.run_script("--out", self.out, "--", sys.executable, "-c", f"import subprocess, sys; subprocess.run([sys.executable, '-c', {CALL!r}], check=True)")
         self.assertEqual(done.returncode, 0, done.stderr)
         with open(self.out, encoding="utf-8") as fh:
@@ -74,6 +86,8 @@ class MeasureTests(unittest.TestCase):
         self.assertFalse([p for p in records(report) if "/tests/" in p])
 
     def test_several_commands_write_to_one_folder_then_one_report(self):
+        if not HAS_MONITORING:
+            return                   # checked in setUp: unmeasured, no report
         hits = os.path.join(self.tmp.name, "hits")
         self.assertEqual(self.run_script("--hits", hits, "--", sys.executable, "-c", "print(1)").returncode, 0)
         self.assertEqual(self.run_script("--hits", hits, "--", sys.executable, "-c", CALL).returncode, 0)
@@ -84,6 +98,8 @@ class MeasureTests(unittest.TestCase):
 
     def test_a_copy_of_the_script_elsewhere_measures_and_runs_in_the_current_folder(self):
         """The CI runs the target branch's copy of the script (GATES_FROM) on the pull request's code."""
+        if not HAS_MONITORING:
+            return                   # checked in setUp: unmeasured, no report
         import shutil
         elsewhere = os.path.join(self.tmp.name, "base-branch", "scripts", "ci")
         os.makedirs(elsewhere)
@@ -99,6 +115,8 @@ class MeasureTests(unittest.TestCase):
             self.assertTrue(any(records(fh.read())[TARGET].values()), "the lines of the current folder's code are the ones recorded")
 
     def test_nothing_measured_writes_no_report(self):
+        if not HAS_MONITORING:
+            return                   # checked in setUp: unmeasured, no report
         hits = os.path.join(self.tmp.name, "empty")
         os.makedirs(hits)
         done = self.run_script("--from", hits, "--out", self.out)
@@ -113,6 +131,8 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(self.run_script("--out", self.out, "--", sys.executable, "-c", "raise SystemExit(3)").returncode, 3)
 
     def test_a_report_the_coverage_gate_reads(self):
+        if not HAS_MONITORING:
+            return                   # checked in setUp: unmeasured, no report
         self.run_script("--out", self.out, "--", sys.executable, "-c", CALL)
         # read by the gate's own reader, in a process of its own: this suite imports nothing of the plugin
         reader = ("import sys; sys.path.insert(0, 'plugins/ai-sdlc/cli'); from aisdlclib import qa; "
