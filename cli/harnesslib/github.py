@@ -44,6 +44,10 @@ class GhError(RuntimeError):
     pass
 
 
+class GhNotRecorded(GhError):
+    """A replay was asked a call its recording does not hold."""
+
+
 class GhMissing(GhError):
     """`gh` itself cannot be run: no call will ever answer, so nothing is harvested."""
 
@@ -108,7 +112,7 @@ def replaying(folder: str) -> Fetcher:
             with open(os.path.join(folder, name), encoding="utf-8") as fh:
                 recorded = json.load(fh)
         except FileNotFoundError as exc:
-            raise GhError(f"no recorded answer in {folder} (expected {name})") from exc
+            raise GhNotRecorded(f"no recorded answer in {folder} (expected {name})") from exc
         except (OSError, ValueError) as exc:
             raise GhError(f"{name} cannot be read: {exc}") from exc
         if not isinstance(recorded, dict) or "answer" not in recorded or recorded.get("call") != url:
@@ -369,6 +373,19 @@ class Harvester:
             self.errors.append(f"{path}: {exc}")
             return default
 
+    def optional(self, path: str) -> Any:
+        """A call that sharpens the harvest without being needed for it: a recording made before the
+        call existed does not hold it, and that is not an error; any other failure is one."""
+        try:
+            return self.fetch(path, None)
+        except GhNotRecorded:
+            return None
+        except GhMissing:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            self.errors.append(f"{path}: {exc}")
+            return None
+
     # -- step 1: PRs of the window
     def load_prs(self) -> None:
         repo_info = self.get(f"repos/{self.repo}", default={}) or {}
@@ -492,17 +509,21 @@ class Harvester:
             m_ref = re.search(r"\(#(\d+)\)\s*$", msg.splitlines()[0])
             if m_ref:
                 ref_pr = by_number.get(int(m_ref.group(1)))
-            if ref_pr is not None:
-                title = (ref_pr.get("title") or "").lower()
-                cites_agent = any(f"#{p['number']}" in (ref_pr.get("title") or "") + (ref_pr.get("body") or "")
-                                  for p in merged)
-                if ref_pr.get("_automated") or not (re.match(r"^(fix|hotfix|revert)\b", title) or cites_agent):
-                    continue
+            if ref_pr is not None and not self.corrects(ref_pr, merged):
+                continue
             # fix within the window after merge, on the same files
             candidates = [p for p in merged
                           if parse_ts(p["merged_at"]) and parse_ts(p["merged_at"]) < when <= parse_ts(p["merged_at"]) + self.fix_window]
             if not candidates:
                 continue
+            # merged with a merge commit, a pull request brings its branch's own commits into the default
+            # branch, with their own dates: one of them is work of that pull request, not a fix of the
+            # pull requests merged before it, unless that pull request is itself a fix (2026-12-07)
+            if ref_pr is None:
+                owners = [q for q in self.optional(f"repos/{self.repo}/commits/{c['sha']}/pulls") or []
+                          if isinstance(q, dict) and q.get("merged_at")]
+                if owners and not any(self.corrects(q, merged) for q in owners):
+                    continue
             detail = self.get(f"repos/{self.repo}/commits/{c['sha']}", default={}) or {}
             touched = {f["filename"] for f in detail.get("files", [])}
             for p in candidates:
@@ -513,6 +534,16 @@ class Harvester:
                                 text=f"Fix {msg.splitlines()[0][:120]!r} on files of agent PR "
                                      f"#{p['number']} ({p['title']}) {self.hours_after(p, when)} h after its merge",
                                 related_rule=None, group_key=f"zone:{self.zone(sorted(overlap))}")
+
+    @staticmethod
+    def corrects(pr: dict, merged: list[dict]) -> bool:
+        """A pull request counts as a correction of an agent pull request when its title says fix,
+        hotfix or revert, or when it cites one of them; never a dependency bot's."""
+        title = (pr.get("title") or "").lower()
+        text = (pr.get("title") or "") + " " + (pr.get("body") or "")
+        cited = {int(n) for n in re.findall(r"#(\d+)\b", text)}
+        cites_agent = any(p["number"] in cited for p in merged)
+        return not pr.get("_automated") and bool(re.match(r"^(fix|hotfix|revert)\b", title) or cites_agent)
 
     @staticmethod
     def hours_after(pr: dict, when: datetime) -> int:

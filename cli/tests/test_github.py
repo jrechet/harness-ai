@@ -427,6 +427,52 @@ class MergeCommitTests(unittest.TestCase):
         self.assertEqual([e["url"] for e in fixes], ["https://gh/commit/f1"])
         self.assertNotIn(f"repos/{REPO}/commits/g1", fake.calls)   # not even read
 
+    def test_a_commit_of_another_pull_request_merged_with_a_merge_commit_is_not_a_fix(self):
+        """Found on this repository on 2026-12-07: merged with a merge commit, a pull request brings its
+        branch's commits into the default branch, and each one looked like a fix of every agent pull
+        request merged before it on a shared file."""
+        data = build_tiny()
+        work = commit("w1", "feat: the import screen", "bob", "2026-10-10T17:00:00Z")
+        data[f"repos/{REPO}/commits"].append(work)
+        data[f"repos/{REPO}/commits/w1"] = {**work, "files": [{"filename": "src/api/export.ts"}]}
+        data[f"repos/{REPO}/commits/w1/pulls"] = [pr(9, "feat: import screen", "bob", merged="2026-10-10T18:00:00Z")]
+        fixes, fake = self.fixes(data)
+        self.assertEqual([e["url"] for e in fixes], ["https://gh/commit/f1"])
+        self.assertNotIn(f"repos/{REPO}/commits/w1", fake.calls)          # its files are not even read
+
+    def test_a_commit_of_a_pull_request_that_is_a_fix_still_counts(self):
+        data = build_tiny()
+        work = commit("w1", "escape the separator too", "bob", "2026-10-10T17:00:00Z")
+        data[f"repos/{REPO}/commits"].append(work)
+        data[f"repos/{REPO}/commits/w1"] = {**work, "files": [{"filename": "src/api/export.ts"}]}
+        for title, body in (("fix: export escapes the separator", ""), ("Export follow-up", "Corrects #2.")):
+            with self.subTest(title=title):
+                data[f"repos/{REPO}/commits/w1/pulls"] = [{**pr(9, title, "bob", merged="2026-10-10T18:00:00Z"), "body": body}]
+                fixes, _ = self.fixes(data)
+                self.assertEqual(sorted(e["url"] for e in fixes), ["https://gh/commit/f1", "https://gh/commit/w1"])
+
+    def test_an_owner_pull_request_still_open_does_not_decide(self):
+        """Only a merged pull request brought the commit in: an open one that also holds it says nothing."""
+        data = build_tiny()
+        work = commit("w1", "feat: the import screen", "bob", "2026-10-10T17:00:00Z")
+        data[f"repos/{REPO}/commits"].append(work)
+        data[f"repos/{REPO}/commits/w1"] = {**work, "files": [{"filename": "src/api/export.ts"}]}
+        data[f"repos/{REPO}/commits/w1/pulls"] = [pr(9, "feat: the import screen", "bob")]   # never merged
+        fixes, _ = self.fixes(data)
+        self.assertEqual(sorted(e["url"] for e in fixes), ["https://gh/commit/f1", "https://gh/commit/w1"])
+
+    def test_a_number_that_only_starts_like_an_agent_pull_request_is_not_a_citation(self):
+        """`#25` in a body does not cite pull request 2."""
+        self.assertFalse(g.Harvester.corrects({"title": "feat: import", "body": "Closes #25."}, [{"number": 2}]))
+        self.assertTrue(g.Harvester.corrects({"title": "Export follow-up", "body": "After #2, the separator."},
+                                             [{"number": 2}]))
+
+    def test_a_failed_lookup_of_the_owners_is_an_error_and_the_commit_still_counts(self):
+        data = build_tiny()
+        result, _ = run_harvester(data, failing={f"repos/{REPO}/commits/f1/pulls"})
+        self.assertIn("https://gh/commit/f1", [e["url"] for e in by_signal(result, "S2")])
+        self.assertTrue(any("commits/f1/pulls" in e for e in result["errors"]))
+
     def test_a_commit_with_two_parents_is_a_merge_whatever_its_message(self):
         data = build_tiny()
         data[f"repos/{REPO}/commits"][2]["commit"]["message"] = "Bring the import work in"

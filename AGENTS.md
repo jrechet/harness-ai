@@ -47,4 +47,4 @@ Goal: help a team set up its repository's AI harness one step at a time, seeing 
 - A review comment that starts with `rule:` is a candidate rule, added here in the same PR with the link.
 - Before adding a sentence, look for a guardrail: an enforced rule is shortened, a narrated rule is a debt.
 
-<!-- harvest: last=2026-11-09 ref=init -->
+<!-- harvest: last=2026-12-07 ref=faddeab -->
