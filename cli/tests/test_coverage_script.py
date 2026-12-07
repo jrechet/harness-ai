@@ -87,10 +87,12 @@ class MeasureTests(unittest.TestCase):
 
     def test_a_report_the_coverage_gate_reads(self):
         self.run_script("--out", self.out, "--", sys.executable, "-c", CALL)
-        sys.path.insert(0, os.path.join(ROOT, "plugins", "ai-sdlc", "cli"))
-        from aisdlclib import qa
-        measured = qa.read_coverage(self.out)
-        self.assertTrue(any(key.endswith("audit_report.py") for key in measured))
+        # read by the gate's own reader, in a process of its own: this suite imports nothing of the plugin
+        reader = ("import sys; sys.path.insert(0, 'plugins/ai-sdlc/cli'); from aisdlclib import qa; "
+                  "print(sorted(k for k, v in qa.read_coverage(sys.argv[1]).items() if any(v.values())))")
+        done = subprocess.run([sys.executable, "-c", reader, self.out], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("audit_report.py", done.stdout)
 
 
 class UsageTests(unittest.TestCase):
