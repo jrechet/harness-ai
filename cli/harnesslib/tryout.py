@@ -131,6 +131,16 @@ def marketplace_source(home: str, marketplace: str | None) -> str | None:
     return None
 
 
+def source_folder(home: str, marketplace: str | None) -> str | None:
+    """The folder a marketplace was added from, when the machine records one."""
+    known = _json(os.path.join(home, "plugins", "known_marketplaces.json"))
+    entry = known.get(marketplace) if isinstance(known, dict) and marketplace else None
+    source = entry.get("source") if isinstance(entry, dict) else None
+    if isinstance(source, dict) and source.get("source") == "directory" and isinstance(source.get("path"), str):
+        return source["path"]
+    return None
+
+
 def inner_plugins(plugin_root: str) -> list[str]:
     """The plugins kept inside this one, as git pathspecs that leave them out: their changes are not its own."""
     found, seen = [], 0
@@ -173,6 +183,42 @@ def behind(plugin_root: str, base: str, sha: str | None) -> bool | None:
     return _git(plugin_root, "diff", "--quiet", str(sha), base, "--", ".", *inner_plugins(plugin_root))[0] != 0
 
 
+def folder_state(plugin_root: str, base: str, folder: str | None) -> dict[str, Any] | None:
+    """What the marketplace folder holds, compared with the base for this plugin's files. An update copies that
+    folder as it stands: behind, it installs an old copy. None when the folder is not one git can read."""
+    if not folder or not os.path.isdir(folder):
+        return None
+    code, commit = _git(folder, "rev-parse", "HEAD")
+    if code != 0 or not commit:
+        return None
+    state: dict[str, Any] = {"path": folder, "commit": commit, "behind": None, "older": None,
+                             "dirty": bool(_git(folder, "status", "--porcelain")[1])}
+    if not _known(plugin_root, commit) or not _known(plugin_root, base):
+        return state                      # another clone, or no base: nothing is claimed
+    scope = ["--", ".", *inner_plugins(plugin_root)]
+    state["behind"] = _git(plugin_root, "diff", "--quiet", commit, base, *scope)[0] != 0
+    state["older"] = state["behind"] and _git(plugin_root, "merge-base", "--is-ancestor", commit, base)[0] == 0
+    return state
+
+
+def _folder_lines(result: dict[str, Any]) -> list[str]:
+    folder = result.get("folder")
+    if not folder:
+        return []
+    lines = []
+    if folder["behind"]:
+        how = "older than" if folder["older"] else "not the same as"
+        lines.append(f"- First, the marketplace folder: {folder['path']} is at commit {folder['commit'][:SHA_SHOWN]},"
+                     f" {how} {result['base']} for this plugin's files. An update installs what that folder holds,"
+                     " so it would install that copy." + (" Bring it up to date:" if folder["older"] else
+                                                          " Check out there what you want installed."))
+        if folder["older"]:
+            lines.append(f"    git -C {shlex.quote(folder['path'])} pull --ff-only")
+    if folder["dirty"]:
+        lines.append(f"- {folder['path']} has changes that are not committed: an update may install them.")
+    return lines
+
+
 def build(path: str, home: str, base: str) -> dict[str, Any]:
     path = os.path.abspath(path)
     found = find_plugin(path)
@@ -185,7 +231,8 @@ def build(path: str, home: str, base: str) -> dict[str, Any]:
         copy["behind"] = behind(root, base, copy["gitCommitSha"])
     return {"path": path, "plugin": name, "root": root, "marketplace": marketplace, "base": base,
             "installed": copies, "installed_unknown": why, "source": marketplace_source(home, marketplace),
-            "change": change_state(root, base)}
+            "change": change_state(root, base),
+            "folder": folder_state(root, base, source_folder(home, marketplace))}
 
 
 def _copy_line(copy: dict[str, Any]) -> str:
@@ -216,6 +263,7 @@ def _update_lines(result: dict[str, Any]) -> list[str]:
         return lines
     if change["merged"] is None:
         lines.append(f"- Not known whether an update would bring the change: {change['why']}.{reads}")
+    lines += _folder_lines(result)
     for key in sorted({c["key"] for c in copies}):
         lines += [f"    claude plugin marketplace update {key.split('@', 1)[1]}", f"    claude plugin update {key}"]
     lines.append("- Then a new session, or `/reload-plugins` in one already open. Ask the user before running them: the installed copy serves every session"
