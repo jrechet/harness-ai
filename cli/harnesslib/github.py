@@ -540,7 +540,9 @@ class Harvester:
         """A pull request counts as a correction of an agent pull request when its title says fix,
         hotfix or revert, or when it cites one of them; never a dependency bot's."""
         title = (pr.get("title") or "").lower()
-        cites_agent = any(f"#{p['number']}" in (pr.get("title") or "") + (pr.get("body") or "") for p in merged)
+        text = (pr.get("title") or "") + " " + (pr.get("body") or "")
+        cited = {int(n) for n in re.findall(r"#(\d+)\b", text)}
+        cites_agent = any(p["number"] in cited for p in merged)
         return not pr.get("_automated") and bool(re.match(r"^(fix|hotfix|revert)\b", title) or cites_agent)
 
     @staticmethod
