@@ -63,7 +63,18 @@ For each item, ask in order:
 6. **Testability**: does the L3 logic have tests? Can it run outside the agent?
 7. **Rights**: are secrets and permissions held in L4 only?
 
+**Then take the layer from the grid, not from your opinion.** For each responsibility where these questions found something, or whose layer you hesitate on, write one piece in a JSON list outside the repository (`mktemp -d`): `[{"piece": "<the responsibility, in one line>", "current": "<the place that matches what it does today>", "answers": {"<question>": "<answer>"}}]`. `python3 "${CLAUDE_PLUGIN_ROOT}/cli/harness.py" place grid` gives the questions and the ids of the places (`current` is one of them: `skill`, `agents_md`, `cli`, `ci_check`…): choose it by what the piece does, not by the folder it sits in, as for the actual layer. An item that carries several responsibilities gives several pieces. Then `python3 "${CLAUDE_PLUGIN_ROOT}/cli/harness.py" place plan <file>`, once for all the pieces: exit code 3 means an answer is missing, add it; exit code 2, fix the file. For each piece the plan gives where it belongs, its layer and a verdict. If a destination looks wrong, an answer is wrong: change it, and say which one and why in the element's `finding`.
+
 ### 4. Verdict
+For an item the grid placed, start from the plan:
+- **KEEP, PUSH_DOWN, PROMOTE**: as they are; the element's `target`, and the remediation `action`, name the destination.
+- **REMOVE**: the piece goes in `removals`, reason `useless`, and the item keeps the verdict of its other pieces; on an item that acts (a script, a workflow, an agent) it is a BLOCK.
+- **MOVE** (same layer, another place): not a layer defect. A move that saves context or narrows scope, such as a line of the root `AGENTS.md` that belongs in a folder's or in a document read on demand, follows `references/instruction-files.md` (P3 or P2, in the remediation plan); any other move is a KEEP, said in the `finding`.
+- **Several pieces**: when they belong to different layers, the item is a SPLIT and its `actual_layer` is MIXED; otherwise it takes the verdict of its most urgent piece. An instruction file (`AGENTS.md`, `CLAUDE.md`…) is not split: it follows `references/instruction-files.md`, and the plan only names where each of its told rules goes.
+- **BLOCK, MERGE and INLINE** are not the grid's to give, and win over its verdict when they apply: a deployment with no dry-run and no human stop stays a BLOCK where the grid says PUSH_DOWN.
+
+`actual_layer` is the layer of the place that matches what the item does (`L3 + L4` is written L4).
+
 Give exactly one verdict per item:
 
 | Verdict | Meaning | Example |
