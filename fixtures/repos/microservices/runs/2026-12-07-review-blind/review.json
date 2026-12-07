@@ -1,0 +1,99 @@
+{
+  "findings": [
+    {
+      "level": 3,
+      "priority": "P1",
+      "title": "The additive-contract rule names a guard that does not check it: a rename with schema and provider changed together stays green",
+      "evidence": [
+        "AGENTS.md:17",
+        "services/orders/test_contract.py:19-22",
+        "docs/postmortems/2026-05-renamed-field.md:22-26",
+        "AGENTS.md:3"
+      ],
+      "why": "In delegation mode the CI decides. An agent that renames or removes a contract field and updates the schema in the same PR sees every test pass and believes the rule is held: this is exactly the incident of 12 May 2026 (1,840 confirmations never sent), and the postmortem itself says review is the only check.",
+      "fix": "Replace 'Enforced by: services/orders/test_contract.py' with '(unverified: review by contract-owners is the only check)', or add a check that compares each schema of contracts/ to its version on main and fails on a removed field, a renamed field or a changed type."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "The import rule is said '(unverified)' and asks for a hand review by grep, while the same file and the CI say job `boundaries` enforces it",
+      "evidence": [
+        "AGENTS.md:21-22",
+        "AGENTS.md:13",
+        "docs/adr/0001-three-services-one-contract.md:23",
+        ".github/workflows/ci.yml:21-27"
+      ],
+      "why": "Two statements of the same file contradict each other: the agent spends every PR on a manual grep that tools/check_imports.py replaced on 2026-08-04, and learns that 'Enforced by' and '(unverified)' cannot be trusted.",
+      "fix": "On line 21 replace '(unverified)' with 'Enforced by: tools/check_imports.py, job boundaries', and delete line 22."
+    },
+    {
+      "level": 1,
+      "priority": "P2",
+      "title": "The 64 KB event limit is justified by the broker's shared plan, which was left in March 2025",
+      "evidence": [
+        "AGENTS.md:23",
+        "docs/operations.md:13"
+      ],
+      "why": "The reason given is dated: the agent applies a limit nobody can confirm, or drops it because its reason is visibly false. Only the platform team knows whether the dedicated cluster still cuts at 64 KB.",
+      "fix": "Ask the platform team the limit of the dedicated cluster, then rewrite the rule with the real figure and reason, or remove it."
+    },
+    {
+      "level": 1,
+      "priority": "P3",
+      "title": "The README gives a command for a script that does not exist, tools/replay.py, for an action operations reserves to the platform team",
+      "evidence": [
+        "README.md:14",
+        "docs/operations.md:29"
+      ],
+      "why": "An agent that reads the README tries the command, fails, and may write the missing replay tool: the very thing the incident of 9 January 2026 forbids.",
+      "fix": "Remove line 14 of README.md."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "The rule against weakening a guardrail relies on CODEOWNERS, which does not cover the service tests it names",
+      "evidence": [
+        "AGENTS.md:27",
+        ".github/CODEOWNERS:2-5",
+        "shared/bus.py:37"
+      ],
+      "why": "`deliveries=1` in a test under services/, or a loosened test_contract.py, is reviewed by nobody in particular: /services/ has no owner. The idempotence rule (212 duplicate invoices) can be switched off in the PR that breaks it, by the agent it constrains. Whether the forge requires code-owner review at all is not visible in the repository.",
+      "fix": "Add a test in shared/ or tools/ that fails when a file under services/ passes `deliveries=` to InMemoryBus, and add `/services/*/test_contract.py @comptoir/contract-owners` to CODEOWNERS."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "Two contract rules agreed with outside consumers (`deprecated: true`, contracts/CHANGES.md) have no check, and are written nowhere else",
+      "evidence": [
+        "AGENTS.md:18-19",
+        "tools/schema.py:18",
+        ".github/CODEOWNERS:5"
+      ],
+      "why": "The next contract change is the first time these rules apply: nothing fails if CHANGES.md is not created or not updated, and the consumers outside the repository follow that file, not the PRs. tools/schema.py only tolerates the `deprecated` annotation, it does not ask for it.",
+      "fix": "Add a CI step that fails when a file under contracts/ changes in a PR without a new line in contracts/CHANGES.md."
+    },
+    {
+      "level": 3,
+      "priority": "P2",
+      "title": "Nothing stops a session from pointing BROKER_URL at preproduction or production: the forbidden is prose only",
+      "evidence": [
+        "AGENTS.md:26",
+        "shared/bus.py:58-65",
+        "docs/operations.md:29"
+      ],
+      "why": "connect() takes whatever URL the environment holds, as on 9 January 2026 (3,100 invoice emails re-sent). The rule holds only if the agent, or the person, remembers it.",
+      "fix": "Make connect() refuse a BROKER_URL naming the `comptoir-preprod` or `comptoir-prod` virtual host unless a variable only the deployment pipeline sets is present."
+    },
+    {
+      "level": 3,
+      "priority": "P3",
+      "title": "The conventions of CONTRIBUTING.md (PEP 8, 120 characters, type annotations, Conventional Commits) are named by no instruction file and checked by no tool",
+      "evidence": [
+        "CONTRIBUTING.md:3-8",
+        ".github/workflows/ci.yml:19"
+      ],
+      "why": "An agent does not read CONTRIBUTING.md unless told to, and the CI runs only the tests and the import check: these conventions hold by review alone.",
+      "fix": "Either add a lint step to the CI, or accept them as review matter and say so in one line of AGENTS.md."
+    }
+  ]
+}
