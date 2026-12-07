@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "marketplace",
   "name": "harness-ai",
-  "date": "2026-11-21",
+  "date": "2026-12-07",
   "medal": {
     "id": "platinum",
     "name": "Platinum",
@@ -18,7 +18,8 @@
       "promise": "The marketplace reads, each plugin installs.",
       "done": 3,
       "total": 3,
-      "earned": true
+      "earned": true,
+      "set_aside": 0
     },
     {
       "id": "silver",
@@ -27,7 +28,8 @@
       "promise": "Each skill says when it serves, and when it does not.",
       "done": 3,
       "total": 3,
-      "earned": true
+      "earned": true,
+      "set_aside": 0
     },
     {
       "id": "gold",
@@ -36,7 +38,8 @@
       "promise": "What is guaranteed is in tested code, the skills stay short.",
       "done": 2,
       "total": 2,
-      "earned": true
+      "earned": true,
+      "set_aside": 0
     },
     {
       "id": "platinum",
@@ -45,7 +48,8 @@
       "promise": "The skills are tested blind, the progress is kept.",
       "done": 2,
       "total": 2,
-      "earned": true
+      "earned": true,
+      "set_aside": 0
     }
   ],
   "successes": [
@@ -55,9 +59,10 @@
       "title": "The marketplace manifest reads and lists plugins",
       "unlocked": "2026-11-15",
       "lost": null,
-      "evidence": "2 plugin(s)",
+      "evidence": "3 plugin(s)",
       "next": null,
-      "waiting": false
+      "waiting": false,
+      "set_aside": null
     },
     {
       "id": "M1.sources",
@@ -65,19 +70,21 @@
       "title": "Each plugin has its source in the repository, with its `plugin.json`",
       "unlocked": "2026-11-15",
       "lost": null,
-      "evidence": "2 of 2",
+      "evidence": "3 of 3",
       "next": null,
-      "waiting": false
+      "waiting": false,
+      "set_aside": null
     },
     {
       "id": "M1.identity",
       "tier": "bronze",
-      "title": "Each plugin has a name, a version and a description",
+      "title": "Each plugin has a name and a description",
       "unlocked": "2026-11-15",
       "lost": null,
-      "evidence": "2 of 2",
+      "evidence": "3 of 3",
       "next": null,
-      "waiting": false
+      "waiting": false,
+      "set_aside": null
     },
     {
       "id": "M2.skills",
@@ -85,9 +92,10 @@
       "title": "Each skill has a name and a description",
       "unlocked": "2026-11-15",
       "lost": null,
-      "evidence": "13 of 13",
+      "evidence": "20 of 20",
       "next": null,
-      "waiting": false
+      "waiting": false,
+      "set_aside": null
     },
     {
       "id": "M2.when",
@@ -95,9 +103,10 @@
       "title": "Each description says when to use the skill",
       "unlocked": "2026-11-21",
       "lost": null,
-      "evidence": "13 of 13",
+      "evidence": "20 of 20",
       "next": null,
-      "waiting": false
+      "waiting": false,
+      "set_aside": null
     },
     {
       "id": "M2.when-not",
@@ -105,9 +114,10 @@
       "title": "Each description says when not to use it",
       "unlocked": "2026-11-21",
       "lost": null,
-      "evidence": "13 of 13",
+      "evidence": "20 of 20",
       "next": null,
-      "waiting": false
+      "waiting": false,
+      "set_aside": null
     },
     {
       "id": "M3.budget",
@@ -115,9 +125,10 @@
       "title": "No SKILL.md exceeds 500 lines",
       "unlocked": "2026-11-15",
       "lost": null,
-      "evidence": "13 of 13",
+      "evidence": "20 of 20",
       "next": null,
-      "waiting": false
+      "waiting": false,
+      "set_aside": null
     },
     {
       "id": "M3.tests",
@@ -125,9 +136,10 @@
       "title": "Each plugin that carries code has its tests",
       "unlocked": "2026-11-15",
       "lost": null,
-      "evidence": "2 of 2",
+      "evidence": "3 of 3",
       "next": null,
-      "waiting": false
+      "waiting": false,
+      "set_aside": null
     },
     {
       "id": "M4.blind",
@@ -135,9 +147,10 @@
       "title": "At least one blind run is stored in the repository",
       "unlocked": "2026-11-15",
       "lost": null,
-      "evidence": "60 run(s) under fixtures/",
+      "evidence": "74 run(s) under fixtures/",
       "next": null,
-      "waiting": false
+      "waiting": false,
+      "set_aside": null
     },
     {
       "id": "M4.plan",
@@ -147,7 +160,8 @@
       "lost": null,
       "evidence": "docs/capabilities.md",
       "next": null,
-      "waiting": false
+      "waiting": false,
+      "set_aside": null
     }
   ],
   "next": [],

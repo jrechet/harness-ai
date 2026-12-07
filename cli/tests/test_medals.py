@@ -358,6 +358,20 @@ class MarketplaceTests(RepoCase):
         self.write(".claude-plugin/marketplace.json", json.dumps({"name": "d", "plugins": [{"name": "p", "source": "../elsewhere"}, "x", {"source": 3}]}))
         self.assertEqual(self.medal()["medal"]["id"], "none")
 
+    def test_a_test_written_in_tsx_or_jsx_counts_and_such_code_asks_for_one(self):
+        # harness-hud keeps its tests in hooks/hud.test.tsx: the medal read .ts and not .tsx, and said it had none.
+        for ext in ("tsx", "jsx"):
+            with self.subTest(ext=ext):
+                self.plugin("Use when someone asks for X. Do not use for Y.")
+                self.write(f"p/hooks/view.{ext}", "export const x = 1\n")
+                got = {s["id"]: s["passed"] for s in medals.evaluate_marketplace(self.repo)["successes"]}
+                self.assertFalse(got["M3.tests"])      # code in that language is code: it asks for a test
+                self.write(f"p/hooks/view.test.{ext}", "test('x', () => { expect(1).toBe(1) })\n")
+                got = {s["id"]: s["passed"] for s in medals.evaluate_marketplace(self.repo)["successes"]}
+                self.assertTrue(got["M3.tests"])
+                os.remove(os.path.join(self.repo, "p", "hooks", f"view.{ext}"))
+                os.remove(os.path.join(self.repo, "p", "hooks", f"view.test.{ext}"))
+
     def test_descriptions_are_read_as_people_write_them(self):
         for description, when, when_not in (
                 ("Utiliser dès que l'utilisateur veut X. Ne pas utiliser pour Y.", True, True),
