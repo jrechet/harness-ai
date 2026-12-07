@@ -170,8 +170,8 @@ def _inside(repo: str, path: str) -> bool:
 
 
 CODE_DIRS = ("cli", "scripts", "src", "bin", "lib", "hooks")
-CODE_EXT = (".py", ".js", ".mjs", ".ts", ".sh")
-_TEST_NAME = re.compile(r"^test_.*\.py$|\.(?:test|spec)\.(?:js|mjs|ts)$")
+CODE_EXT = (".py", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".sh")
+_TEST_NAME = re.compile(r"^test_.*\.py$|\.(?:test|spec)\.(?:js|mjs|ts|tsx|jsx)$")
 _TEST_BODY = re.compile(r"def test_|unittest|\b(?:it|test|describe)\(")
 
 
