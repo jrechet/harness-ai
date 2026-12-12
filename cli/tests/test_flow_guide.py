@@ -98,7 +98,8 @@ class GuideTest(unittest.TestCase):
         tables = placed_tables(guide())
         self.assertEqual(len(tables), 2, "decide.md must hold one step-by-step table per template")
         self.assertIn("A fresh template leaves its approvals open", guide())
-        for kind, table in zip(flow.TEMPLATES, tables):
+        # intake is a skill cut into states, walked through in from-a-skill.md, not a reference flow.
+        for kind, table in zip(("feature", "bug"), tables, strict=True):
             with self.subTest(template=kind):
                 real = [(step["state"], flow.TYPE_WORDS[step["type"]], step["says"])
                         for step in flow_place.place(files.answered_template(kind))["steps"]]

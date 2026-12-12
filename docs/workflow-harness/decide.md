@@ -184,7 +184,7 @@ Verdict: no step needs an engine.
 
 ## 6. The two reference flows, placed step by step
 
-These are the two templates `flow new` writes, built from the reference flows of report §6, once a team has answered for each approval. A fresh template leaves its approvals open: no template writes `can_judge`, so `flow place` cannot place a gate until its judge says whether they can really read what they are shown and refuse it, and the team writes `"can_judge": "yes"` or `"no"` in the step. The tables below place the answered files, every gate answered `yes`. Every step lands on the default: no step needs an engine.
+These are two of the templates `flow new` writes (the third, `intake`, is walked through in [from-a-skill.md](from-a-skill.md)), built from the reference flows of report §6, once a team has answered for each approval. A fresh template leaves its approvals open: no template writes `can_judge`, so `flow place` cannot place a gate until its judge says whether they can really read what they are shown and refuse it, and the team writes `"can_judge": "yes"` or `"no"` in the step. The tables below place the answered files, every gate answered `yes`. Every step lands on the default: no step needs an engine.
 
 **Feature ticket** (report §6.1). The flow starts at "ready for agent": writing the ticket and checking it is ready (steps 1 to 3) happen before. As written, a run stops on purpose when the pull request is marked ready: `stop_at` is the stop point `ready_pr`, reached by the transition out of `mark_ready`. The six steps after it, from `human_review` to `closing`, are described but not run until you set `stop_at` to `merged` or `deployed`.
 

@@ -1,0 +1,179 @@
+{
+  "format": 1,
+  "name": "intake",
+  "kind": "intake",
+  "start": "intake",
+  "stop_at": "draft_pr",
+  "budget": {
+    "dollars": 10,
+    "minutes": 120
+  },
+  "states": {
+    "intake": {
+      "type": "code",
+      "does": "Reads the ticket from the tracker, records its type and opens the run record",
+      "survives": "restart",
+      "units": "one",
+      "repositories": "one",
+      "writes": [
+        {
+          "what": "the run record",
+          "key": "run-{ticket}"
+        }
+      ],
+      "on": {
+        "ticket_read": {
+          "to": "assign"
+        },
+        "not_eligible": {
+          "to": "stopped",
+          "reason": "not_eligible"
+        }
+      }
+    },
+    "assign": {
+      "type": "code",
+      "does": "Assigns the ticket to the person this flow names, so that the team sees who holds it",
+      "survives": "restart",
+      "units": "one",
+      "repositories": "one",
+      "writes": [
+        {
+          "what": "the assignee",
+          "key": "assignee-{ticket}"
+        }
+      ],
+      "on": {
+        "assigned": {
+          "to": "type_check"
+        }
+      }
+    },
+    "type_check": {
+      "type": "code",
+      "does": "Checks the ticket is of the type this flow takes: the program that reads the type sends one of two events",
+      "survives": "restart",
+      "units": "one",
+      "repositories": "one",
+      "on": {
+        "right_type": {
+          "to": "question"
+        },
+        "wrong_type": {
+          "to": "stopped",
+          "reason": "wrong_type"
+        }
+      }
+    },
+    "question": {
+      "type": "agent",
+      "does": "Writes on the ticket the question the owner must answer before work starts, with the answers allowed",
+      "survives": "restart",
+      "units": "one",
+      "repositories": "one",
+      "weak_model": "no",
+      "writes": [
+        {
+          "what": "the question",
+          "key": "question-{ticket}"
+        }
+      ],
+      "on": {
+        "question_posted": {
+          "to": "answer"
+        }
+      }
+    },
+    "answer": {
+      "type": "gate",
+      "does": "The owner of the ticket answers the question: go, or not now",
+      "judge": "the person who asked for the ticket",
+      "shows": "the question",
+      "deadline_hours": 72,
+      "on": {
+        "go": {
+          "to": "work"
+        },
+        "not_now": {
+          "to": "stopped",
+          "reason": "declined"
+        }
+      }
+    },
+    "work": {
+      "type": "agent",
+      "does": "Checks the ticket and the branch have not moved since the answer, then does the work on a branch",
+      "cap": 3,
+      "checks_premise": true,
+      "survives": "restart",
+      "units": "one",
+      "repositories": "one",
+      "weak_model": "no",
+      "writes": [
+        {
+          "what": "the branch",
+          "key": "flow/{ticket}"
+        }
+      ],
+      "on": {
+        "work_written": {
+          "to": "checks"
+        },
+        "premise_changed": {
+          "to": "stopped",
+          "reason": "premise_changed"
+        }
+      }
+    },
+    "checks": {
+      "type": "code",
+      "does": "Runs the repository's checks on the branch",
+      "survives": "restart",
+      "units": "one",
+      "repositories": "one",
+      "on": {
+        "checks_passed": {
+          "to": "draft_pr"
+        },
+        "checks_failed": {
+          "to": "work"
+        }
+      }
+    },
+    "draft_pr": {
+      "type": "code",
+      "does": "Opens a draft pull request that links the ticket",
+      "survives": "restart",
+      "units": "one",
+      "repositories": "one",
+      "writes": [
+        {
+          "what": "the pull request",
+          "key": "pr-{ticket}"
+        }
+      ],
+      "on": {
+        "pr_opened": {
+          "to": "review",
+          "reaches": "draft_pr"
+        }
+      }
+    },
+    "review": {
+      "type": "gate",
+      "does": "A reviewer reads the pull request against the ticket and the answer to the question: approve it, or ask for changes",
+      "judge": "a reviewer who did not request the change",
+      "shows": "the pull request",
+      "deadline_hours": 72,
+      "on": {
+        "approved": {
+          "to": "done",
+          "reason": "approved"
+        },
+        "changes_requested": {
+          "to": "work"
+        }
+      }
+    }
+  }
+}

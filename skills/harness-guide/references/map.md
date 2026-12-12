@@ -75,7 +75,7 @@ The `harness-ai` plugin installs the whole repository, so both command lines are
 | `harness report` | a one-page HTML assessment, always in the same format |
 | `harness serve` | a local page that follows the state (http://127.0.0.1:8787) |
 | `harness game` | the video-game profile: `loop` (the pieces of a game's development loop for its scale), `detect`, `set`, `command`, `run` (judges a run by its exit code, its error lines and the game's ready line), `runner`, `instructions`, `profile` |
-| `harness flow` | a ticket workflow on paper: `fit`, `new`, `check`, `place`, `next`, `status` |
+| `harness flow` | a ticket workflow on paper: `fit`, `new`, `check`, `place`, `next`, `status`, `replay` |
 | `harness harvest` | the GitHub evidence `harness-harvest` reads |
 | `harness audit` | `check`: the file `harness-audit` writes is one `harness status` counts; `render`: the report of that audit in its fixed sections, written from the file |
 | `harness fixture`, `harness bench`, `harness keys`, `harness progress` | for this repository's own maintenance: sample projects, the task bench, answer keys, the progress plan |

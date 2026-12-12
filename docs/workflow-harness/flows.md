@@ -3,10 +3,10 @@
 Date of the facts: 2026-11-21, from [report.md](report.md).
 
 Short answer: a feature ticket and a bug ticket each fit in a small table of steps, and every step has one owner: a program, a coding agent, a person, or nobody while the run waits.
-The two templates `flow new` writes are those tables, cut where a team should start: the feature flow stops at a pull request ready for review, the bug flow stops once the root cause is on the ticket.
+Two of the templates `flow new` writes are those tables (the third, `intake`, is in [from-a-skill.md](from-a-skill.md)), cut where a team should start: the feature flow stops at a pull request ready for review, the bug flow stops once the root cause is on the ticket.
 Both are on paper. No first-hand account was found of a team of 5 to 50 running such a flow, and this version runs nothing (report §9.1, §6.3).
 
-**Where this page sits.** `python3 cli/harness.py flow new feature` and `flow new bug` write the two flows described here as a file you edit ([flow-format.md](flow-format.md)). Where each step should live is the subject of [decide.md](decide.md). This page explains what the steps are, where they come from, and where they differ from the report.
+**Where this page sits.** `python3 cli/harness.py flow new feature` and `flow new bug` write the two flows described here as a file you edit; a third template, `intake`, is a skill cut into states and is explained in [from-a-skill.md](from-a-skill.md) ([flow-format.md](flow-format.md)). Where each step should live is the subject of [decide.md](decide.md). This page explains what the steps are, where they come from, and where they differ from the report.
 
 **Words used, defined once.**
 
