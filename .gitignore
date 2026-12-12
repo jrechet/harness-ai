@@ -8,3 +8,6 @@ __pycache__/
 
 # the target branch fetched by CI to run the gates with its code
 .base-branch/
+
+# the picture of the state file, written on demand by `harness status --page`: rebuilt from what is committed
+.harness/state.html

@@ -1,18 +1,18 @@
 {
   "schema": "harness-state/1",
   "repo": ".",
-  "date": "2026-12-07",
+  "date": "2026-12-12",
   "level": {
-    "reached": 2,
-    "name": "Looped",
-    "next": 3,
-    "measured": 2,
+    "reached": 3,
+    "name": "Verified",
+    "next": 4,
+    "measured": 3,
     "set_aside": 0
   },
   "target": {
-    "level": null,
-    "name": null,
-    "reached": false
+    "level": 3,
+    "name": "Verified",
+    "reached": true
   },
   "levels": [
     {
@@ -110,7 +110,7 @@
           "id": "L2.marker_fresh",
           "label": "The harvest marker is less than 45 days old",
           "passed": true,
-          "value": 0,
+          "value": 5,
           "next_action": null,
           "waits": false
         },
@@ -131,7 +131,7 @@
       "level": 3,
       "name": "Verified",
       "summary": "Mandatory rules are enforced by tools, not by text.",
-      "achieved": false,
+      "achieved": true,
       "in_scope": true,
       "checks": [
         {
@@ -163,13 +163,17 @@
         {
           "id": "L3.audit",
           "label": "A harness-audit exists and has no urgent finding open",
-          "passed": false,
-          "value": null,
-          "next_action": "Run harness-audit, write its JSON to .harness/audit.json, handle its urgent findings.",
+          "passed": true,
+          "value": {
+            "P1": 0,
+            "P2": 4,
+            "P3": 1
+          },
+          "next_action": null,
           "waits": false
         }
       ],
-      "passed_checks": 3,
+      "passed_checks": 4,
       "total_checks": 4,
       "ignored_checks": 0
     },
@@ -178,7 +182,7 @@
       "name": "Delegated",
       "summary": "Whole tasks are handed to the agent and come back clean.",
       "achieved": false,
-      "in_scope": true,
+      "in_scope": false,
       "checks": [
         {
           "id": "L4.mode",
@@ -219,8 +223,8 @@
           "id": "L4.cut_the_agent",
           "label": "The audit's \"cut the agent\" test passes",
           "passed": false,
-          "value": null,
-          "next_action": "Run harness-audit: its \"cut the agent\" test says whether a step lives only in a prompt.",
+          "value": false,
+          "next_action": "Move into scripts or CI the steps that exist only in prompts.",
           "waits": false
         }
       ],
@@ -230,36 +234,40 @@
     }
   ],
   "layers": {
-    "source": "estimate",
+    "source": "audit",
+    "date": "2026-12-12",
     "layers": {
       "L1": {
-        "total": null,
-        "misplaced": null
+        "total": 1,
+        "misplaced": 1
       },
       "L2": {
-        "total": 2,
-        "misplaced": null
+        "total": 7,
+        "misplaced": 2
       },
       "L3": {
-        "total": 0,
-        "misplaced": null
+        "total": 8,
+        "misplaced": 1
       },
       "L4": {
-        "total": 1,
-        "misplaced": null
+        "total": 7,
+        "misplaced": 1
+      },
+      "MIXED": {
+        "total": 0,
+        "misplaced": 0
       }
     },
-    "hint": "Run harness-audit for a measured layer view."
+    "process_leaks": 7,
+    "health_score": 60
   },
-  "next_actions": [
-    "Run harness-audit, write its JSON to .harness/audit.json, handle its urgent findings."
-  ],
+  "next_actions": [],
   "waiting": [],
   "ignored": [],
   "dangling": [],
   "facts": {
     "repo": ".",
-    "date": "2026-12-07",
+    "date": "2026-12-12",
     "instructions": {
       "files": {
         "AGENTS.md": {
@@ -322,7 +330,50 @@
       ],
       "has_ci": true
     },
-    "audit": null,
+    "audit": {
+      "date": "2026-12-12",
+      "health_score": 60,
+      "cut_the_agent_passed": false,
+      "elements": 23,
+      "layers": {
+        "L1": {
+          "total": 1,
+          "misplaced": 1
+        },
+        "L2": {
+          "total": 7,
+          "misplaced": 2
+        },
+        "L3": {
+          "total": 8,
+          "misplaced": 1
+        },
+        "L4": {
+          "total": 7,
+          "misplaced": 1
+        },
+        "MIXED": {
+          "total": 0,
+          "misplaced": 0
+        }
+      },
+      "verdicts": {
+        "PUSH_DOWN": 5,
+        "KEEP": 18
+      },
+      "priorities": {
+        "P1": 0,
+        "P2": 4,
+        "P3": 1
+      },
+      "process_leaks": 7,
+      "guarded_rules": 12,
+      "removals": {
+        "useless": 0,
+        "harmful": 0,
+        "outdated": 1
+      }
+    },
     "harvest": {
       "since": "2026-11-09",
       "prs_scanned": 115,
@@ -336,9 +387,9 @@
       "errors": 0
     },
     "unreadable": [],
-    "harvest_marker_age_days": 0,
+    "harvest_marker_age_days": 5,
     "config": {
-      "target_level": null,
+      "target_level": 3,
       "ignored_checks": {}
     },
     "dangling": []
