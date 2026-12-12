@@ -1,0 +1,852 @@
+{
+  "audit": {
+    "process": "harness-ai: change, review, merge (which publishes the three plugins) and blind measurement of its own skills",
+    "scope": "AGENTS.md, CLAUDE.md, .claude/ (settings, hooks, harness-stress), skills/, plugins/ai-sdlc/ (skills, agent, hooks, points, CI template, CLI as called), plugins/harness-hud/, .claude-plugin/, cli/ as called by skills, hooks and rules, scripts/ci/, docs/agents/, .github/workflows/, .forgejo/workflows/; fixtures/ and app/ not opened",
+    "date": "2026-12-12",
+    "health_score": 60,
+    "summary": "The agent is mostly an accelerator: almost every mandatory rule of the repository runs in a tested CLI, a hook or the required `verify` check, but the independent review before a merge (which publishes to users) and the owner's go before a paid campaign still live only in text.",
+    "cut_the_agent_test": {
+      "passed": false,
+      "leaked_steps": 2
+    }
+  },
+  "elements": [
+    {
+      "id": "agents-md",
+      "path": "AGENTS.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "claude-md"
+      ],
+      "calls": [
+        "harness-cli",
+        "verify-sh",
+        "keys-check",
+        "progress-check",
+        "harness-stress"
+      ],
+      "verdict": "PUSH_DOWN",
+      "priority": "P2",
+      "does": "The single instruction file (50 lines, loaded every session through CLAUDE.md): mode, what to run per change, 4 rules, 4 forbidden items, working process, CI description, delegated task, maintenance clause.",
+      "finding": "Most rules name a guardrail that really blocks, but the delegation contract rests on an independent review of every change that nothing enforces (marked unverified, and branch protection of main requires only the `verify` check, no review), while every merge into main is the publication of the plugins; a security rule (never approve a run of an outside pull request touching .github/) is buried in the reference paragraph on CI.",
+      "evidence": [
+        "AGENTS.md:3",
+        "AGENTS.md:35",
+        "AGENTS.md:40",
+        "docs/capabilities.md:187"
+      ],
+      "target": "A required check on main that a review by a non-author agent exists for the head commit (L3 + L4), an agent permission that refuses approving workflow runs, and the CI narrative moved to a document read on demand.",
+      "check": "A pull request with no review artifact on its head commit cannot be merged into main, and AGENTS.md:35 drops its (unverified) marker for an Enforced by line."
+    },
+    {
+      "id": "claude-md",
+      "path": "CLAUDE.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [],
+      "calls": [
+        "agents-md"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "A one-line @AGENTS.md stub.",
+      "finding": "A single source, as level 1 wants; nothing to add.",
+      "evidence": [
+        "CLAUDE.md:1"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "claude-settings",
+      "path": ".claude/settings.json",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [],
+      "calls": [
+        "progress-check",
+        "harness-cli"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Three hooks: Stop runs `progress check --hook` (exit 2 sends the agent back to its plan row), UserPromptSubmit injects the plan reminder, SessionStart runs `fresh --hook`.",
+      "finding": "Right layer for agent-loop checks; it holds no permissions block yet, which is where the campaign and run-approval limits of the remediation go.",
+      "evidence": [
+        ".claude/settings.json:8",
+        ".claude/settings.json:18",
+        ".claude/settings.json:28"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "harness-stress",
+      "path": ".claude/skills/harness-stress/SKILL.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "agents-md"
+      ],
+      "calls": [
+        "bench",
+        "keys-check",
+        "harness-cli"
+      ],
+      "verdict": "PUSH_DOWN",
+      "priority": "P2",
+      "does": "Procedure of a blind evaluation campaign: price it with `bench plan`, play runs through `bench`, grade with `fixture check`, file gaps by cause, fix skill text in a dedicated PR.",
+      "finding": "The two limits that protect the owner's money live only in text: no campaign without the owner's request and never past the announced budget (no permission, hook or bench option refuses a launch or a run past a budget); its commit format `stress(<skill>):` also contradicts AGENTS.md:24, which lists `stress:`.",
+      "evidence": [
+        ".claude/skills/harness-stress/SKILL.md:28",
+        ".claude/skills/harness-stress/SKILL.md:76",
+        "AGENTS.md:28",
+        "AGENTS.md:24"
+      ],
+      "target": "A `permissions.ask` rule in .claude/settings.json on the commands that start an agent run (`claude -p`, `harness bench play|init|step|audit|review`), with writes to .claude/settings*.json denied, and optionally a `--budget` the bench refuses to exceed.",
+      "check": "Starting `python3 cli/harness.py bench play …` from a session prompts the owner, and the skill's commit format matches AGENTS.md."
+    },
+    {
+      "id": "keys-check",
+      "path": "cli/harnesslib/keys.py",
+      "declared_layer": "L3",
+      "actual_layer": "L4",
+      "called_by": [
+        "verify-sh"
+      ],
+      "calls": [
+        "progress-check"
+      ],
+      "verdict": "PUSH_DOWN",
+      "priority": "P2",
+      "does": "Run by verify.sh with the target branch's code, refuses a pull request that changes an answer key or a grader together with a skill, a run or the results file.",
+      "finding": "The guard is narrower than the rule it carries: it counts as grader only `cli/harnesslib/fixtures.py` and `*grade.py`, not the task grader (`bench check` in bench.py), the design grader (`place check` in place.py) nor the modules fixtures.py imports (facts, maturity, github); and the escape marker `owner-agreed: answer key` is a plan row the agent writes itself in a repository where it merges its own pull requests.",
+      "evidence": [
+        "cli/harnesslib/keys.py:21",
+        "cli/harnesslib/keys.py:32-43",
+        "cli/harnesslib/keys.py:10-12",
+        "cli/harnesslib/fixtures.py:20",
+        "cli/harnesslib/bench.py:758",
+        "cli/harnesslib/place.py:19"
+      ],
+      "target": "is_key covers every module that computes a grade (bench check, place check and what the fixture grader imports), and the agreement is read from something only the owner can set on the forge (a label or an approving review by the owner, read through the REST API) instead of a self-written marker.",
+      "check": "A test branch that changes cli/harnesslib/bench.py together with skills/ fails `harness keys check`, and a plan-row marker alone no longer lets it pass."
+    },
+    {
+      "id": "progress-check",
+      "path": "cli/harnesslib/progress.py",
+      "declared_layer": "L3",
+      "actual_layer": "L4",
+      "called_by": [
+        "claude-settings",
+        "verify-sh"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Checks the plan of docs/capabilities.md is well formed and changed with every branch; Stop hook in the session, `--base` in CI.",
+      "finding": "Rule held at the two right places (hook before the agent stops, required CI check before merge); verify.sh runs it with the pull request's own code, unlike keys and gates, which is asked to the owner rather than reported.",
+      "evidence": [
+        "cli/harnesslib/progress.py:178-197",
+        "scripts/ci/verify.sh:78"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "bench",
+      "path": "cli/harnesslib/bench.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "harness-stress"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Prices, prepares, plays and grades blind runs; refuses a --work-root inside the repository so the evaluated agent cannot read the answer keys.",
+      "finding": "The blind-run isolation is code, as AGENTS.md:27 says (for the evaluated agent only, which the line states); the missing launch limit is reported on harness-stress.",
+      "evidence": [
+        "cli/harnesslib/bench.py:396-401",
+        "AGENTS.md:27"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "harness-cli",
+      "path": "cli/harness.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "harness-skills",
+        "claude-settings",
+        "verify-sh"
+      ],
+      "calls": [
+        "progress-check",
+        "keys-check",
+        "bench"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "The harness-ai CLI (status, audit, place, review, rules, fresh, commands, flow, game, medals, harvest, keys, progress, bench…), standard library only, 1641 tests passing.",
+      "finding": "Everything the harness skills must guarantee is a subcommand with exit codes and JSON; test_own_rules holds that each skill calls it through the plugin root, to subcommands that exist.",
+      "evidence": [
+        "cli/harness.py:40",
+        "cli/tests/test_own_rules.py:144-187"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "harness-skills",
+      "path": "skills/",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [],
+      "calls": [
+        "harness-cli"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Thirteen skills (harness-audit, -review, -init, -step, -harvest, -design, -coach, -guide, -medals, -game, flow-why, flow-map, flow-place) and their references: procedure, questions to ask, plain-word rules, each measurement taken from a subcommand.",
+      "finding": "Procedure at its place: each mandatory figure (level, plan, placement, review evidence, flow refusal) comes from the CLI and the text says so; read in full for audit, review, init, step, harvest, coach, guide, skimmed for rules and calls for the six others.",
+      "evidence": [
+        "skills/harness-step/SKILL.md:11",
+        "skills/harness-review/SKILL.md:13",
+        "skills/flow-place/SKILL.md:11",
+        "skills/harness-medals/SKILL.md:11"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "ai-sdlc-skills",
+      "path": "plugins/ai-sdlc/skills/",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [],
+      "calls": [
+        "ai-sdlc-cli",
+        "ai-sdlc-reviewer"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Seven phase skills (ticket, dev, qa, secu, review, ship, run): each reads its rules through `context`, measures through a subcommand (ticket check, size, qa gate, secu gate, ship check, run render) and renders through a command that refuses a hand-written verdict.",
+      "finding": "The model layering: preconditions are exit codes, feedback is structured, ship and run only propose commands quoted from the team procedure and leave every irreversible action to a human.",
+      "evidence": [
+        "plugins/ai-sdlc/skills/ship/SKILL.md:54-63",
+        "plugins/ai-sdlc/skills/ship/SKILL.md:96",
+        "plugins/ai-sdlc/skills/qa/SKILL.md:1"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "ai-sdlc-reviewer",
+      "path": "plugins/ai-sdlc/agents/reviewer.md",
+      "declared_layer": "L1",
+      "actual_layer": "L1",
+      "called_by": [
+        "ai-sdlc-skills"
+      ],
+      "calls": [
+        "ai-sdlc-cli"
+      ],
+      "verdict": "PUSH_DOWN",
+      "priority": "P2",
+      "does": "Read-only sub-agent started by the review skill when the session wrote the code: reviews from a blank context and returns findings as JSON.",
+      "finding": "Its description promises read-only, but its tools include Bash and the bounds (no file written, no git commit, git push, gh pr review or gh pr merge) are sentences; the plugin's guard hook refuses delivery commands, not a merge, an approval or a commit.",
+      "evidence": [
+        "plugins/ai-sdlc/agents/reviewer.md:3",
+        "plugins/ai-sdlc/agents/reviewer.md:4",
+        "plugins/ai-sdlc/agents/reviewer.md:11"
+      ],
+      "target": "A PreToolUse hook scoped to this agent (or a guard rule active while it runs) that refuses writes, git commit/push and gh pr merge/review, keeping Bash for git diff, git log, git show, gh pr view and the CLI.",
+      "check": "A test of the guard shows `gh pr merge 1` and `git commit` refused for the reviewer, and `git diff` allowed."
+    },
+    {
+      "id": "ai-sdlc-guard",
+      "path": "plugins/ai-sdlc/hooks/hooks.json",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [],
+      "calls": [
+        "ai-sdlc-cli"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "PreToolUse hook (guard_hook.py, guard.py) that, once switched on, refuses commands that tag, publish or deploy, the team procedure's commands, and writes that would open its own gate.",
+      "finding": "\"An agent does not deliver\" is held by code, and the module says plainly it is a barrier against accidents, not a sandbox; off by default, on as soon as an ai-sdlc skill runs.",
+      "evidence": [
+        "plugins/ai-sdlc/hooks/hooks.json:4-24",
+        "plugins/ai-sdlc/cli/guard_hook.py:20-35",
+        "plugins/ai-sdlc/cli/aisdlclib/guard.py:1-21"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "ai-sdlc-cli",
+      "path": "plugins/ai-sdlc/cli/ai_sdlc.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "ai-sdlc-skills",
+        "ai-sdlc-reviewer",
+        "verify-sh",
+        "ai-sdlc-ci-template"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "The ai-sdlc CLI: context, size, ticket, dev, qa, secu, review, ship, run, ci pr / ci main; settings of the gates read on the base branch.",
+      "finding": "Tested preconditions and renderings with exit codes; `ci pr` reads docs/agents/gates.json on the base branch so a pull request cannot loosen its own gates.",
+      "evidence": [
+        "plugins/ai-sdlc/cli/aisdlclib/ci.py:52-80",
+        "plugins/ai-sdlc/cli/tests/test_ci.py:152"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "ai-sdlc-points",
+      "path": "plugins/ai-sdlc/points/",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "ai-sdlc-cli"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "The base convention's checklists (ready, done, review, qa, security, sensitive zones, delivery, operations), served by `context`.",
+      "finding": "Short reference read on demand through the CLI, with the team's additions on the base branch.",
+      "evidence": [
+        "plugins/ai-sdlc/points/review.md:1"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "ai-sdlc-ci-template",
+      "path": "plugins/ai-sdlc/ci/gates.yml",
+      "declared_layer": "L4",
+      "actual_layer": "L4",
+      "called_by": [],
+      "calls": [
+        "ai-sdlc-cli"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Workflow template a team copies: `ci pr` on pull requests, `ci main` on the delivery branch, nothing delivered.",
+      "finding": "Delivers nothing, states what stays unmeasured and how to make it blocking (--strict).",
+      "evidence": [
+        "plugins/ai-sdlc/ci/gates.yml:53",
+        "plugins/ai-sdlc/ci/gates.yml:98"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "harness-hud",
+      "path": "plugins/harness-hud/hooks/register.tsx",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [],
+      "calls": [],
+      "verdict": "PUSH_DOWN",
+      "priority": "P3",
+      "does": "Claude Code mod that draws .harness/state.json as a row and a pane; reads only.",
+      "finding": "Its keys and the absence of calls are held in CI by test_hud_contract.py, but its 22 behaviour tests (hud.test.tsx) run only by hand under `claude plugin test`, while every merge ships it to users.",
+      "evidence": [
+        "AGENTS.md:16",
+        "plugins/harness-hud/hooks/hud.test.tsx:1",
+        "docs/capabilities.md:31"
+      ],
+      "target": "A CI step that runs the mod's tests (Claude Code installed in the job, or the tests made runnable without it).",
+      "check": "A pull request that breaks hud.test.tsx turns `verify` red."
+    },
+    {
+      "id": "plugin-manifests",
+      "path": ".claude-plugin/marketplace.json",
+      "declared_layer": "L4",
+      "actual_layer": "L4",
+      "called_by": [],
+      "calls": [
+        "harness-skills",
+        "ai-sdlc-skills",
+        "harness-hud"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Marketplace and the three plugin.json manifests, without version: each commit of main is the published version.",
+      "finding": "No version is an owner decision (plan row N36); it makes the merge the publication, which is why the review leak on AGENTS.md matters.",
+      "evidence": [
+        ".claude-plugin/marketplace.json:9-24",
+        "docs/capabilities.md:187"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "verify-sh",
+      "path": "scripts/ci/verify.sh",
+      "declared_layer": "L3",
+      "actual_layer": "L4",
+      "called_by": [
+        "github-ci",
+        "forgejo-ci"
+      ],
+      "calls": [
+        "harness-cli",
+        "ai-sdlc-cli",
+        "keys-check",
+        "progress-check",
+        "coverage-scripts"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "The one CI script: both suites (with coverage on a pull request), fixture selftests when the runner can, then on a pull request the plan, the answer keys and the gates, the last two with the target branch's code.",
+      "finding": "Single entry point for both forges, honest about what it skips (`selftest skipped:`), and the gates and keys are run from the target branch so a pull request cannot weaken them.",
+      "evidence": [
+        "scripts/ci/verify.sh:76-98"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "coverage-scripts",
+      "path": "scripts/ci/coverage.py",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "verify-sh"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Standard-library line coverage for the diff-coverage gate, and reachable.py to probe the registries before selftests.",
+      "finding": "Isolated helpers of the CI script, tested (test_coverage_script.py, test_verify_script.py).",
+      "evidence": [
+        "scripts/ci/verify.sh:55-61",
+        "scripts/ci/verify.sh:42"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "gates-config",
+      "path": "docs/agents/gates.json",
+      "declared_layer": "L3",
+      "actual_layer": "L3",
+      "called_by": [
+        "ai-sdlc-cli"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "Settings of the pull-request gates for this repository: paths kept out of the security and disabled-test gates, the suite replayed twice.",
+      "finding": "Read on the base branch, bounded to 20 named patterns; the exclusions are the fixtures and the guard's own pattern files.",
+      "evidence": [
+        "docs/agents/gates.json:1-24",
+        "plugins/ai-sdlc/cli/aisdlclib/ci.py:38-50"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "github-ci",
+      "path": ".github/workflows/ci.yml",
+      "declared_layer": "L4",
+      "actual_layer": "L4",
+      "called_by": [],
+      "calls": [
+        "verify-sh"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "The `verify` job on pull requests, pushes to main and dispatch: hosted runner, read-only token, fork pull requests failed in the first step, target branch's verify.sh run.",
+      "finding": "Required on main with administrators included and no force push (read through the REST API), never skipped, never on the owner's server (test_ci.py holds it); the fallbacks to the French script names are asked to the owner.",
+      "evidence": [
+        ".github/workflows/ci.yml:25-26",
+        ".github/workflows/ci.yml:38-45",
+        ".github/workflows/ci.yml:60-70",
+        "plugins/ai-sdlc/cli/tests/test_ci.py:254-285"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "forgejo-ci",
+      "path": ".forgejo/workflows/ci.yml",
+      "declared_layer": "L4",
+      "actual_layer": "L4",
+      "called_by": [],
+      "calls": [
+        "verify-sh"
+      ],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "The same job for the forge, on the server's self-hosted runner; runs nowhere while there is no mirror.",
+      "finding": "Dormant and says so; its fork guard rests on an assumption it writes down itself, which test_ci.py keeps visible.",
+      "evidence": [
+        ".forgejo/workflows/ci.yml:17",
+        ".forgejo/workflows/ci.yml:23-26",
+        "plugins/ai-sdlc/cli/tests/test_ci.py:310"
+      ],
+      "target": "",
+      "check": ""
+    },
+    {
+      "id": "pointed-docs",
+      "path": "docs/capabilities.md",
+      "declared_layer": "L2",
+      "actual_layer": "L2",
+      "called_by": [
+        "agents-md",
+        "harness-skills"
+      ],
+      "calls": [],
+      "verdict": "KEEP",
+      "priority": null,
+      "does": "The pages AGENTS.md:6 and the skills point to (requirements, capabilities and its progress plan, maturity, ai-sdlc proposal, workflow-harness pages), read on demand.",
+      "finding": "Reference kept out of the loaded file; the progress plan is held by `progress check`.",
+      "evidence": [
+        "AGENTS.md:6",
+        "AGENTS.md:37"
+      ],
+      "target": "",
+      "check": ""
+    }
+  ],
+  "process_steps": [
+    {
+      "step": "Work on a branch from main, never on main",
+      "carried_by": "github-ci (branch protection of main, L4)",
+      "checked_by_code": true,
+      "dry_run": true
+    },
+    {
+      "step": "Run the suites the change calls for",
+      "carried_by": "agents-md table (L2), replayed by verify-sh (L4)",
+      "checked_by_code": true,
+      "dry_run": true
+    },
+    {
+      "step": "Record the work in the progress plan, in the same change",
+      "carried_by": "claude-settings Stop hook (L3) and progress-check in verify-sh (L4)",
+      "checked_by_code": true,
+      "dry_run": true
+    },
+    {
+      "step": "Have the change reviewed by an agent that did not write it",
+      "carried_by": "agents-md only (L2)",
+      "checked_by_code": false,
+      "dry_run": false
+    },
+    {
+      "step": "Open the pull request: suites, plan, answer keys and gates run",
+      "carried_by": "github-ci and verify-sh (L4)",
+      "checked_by_code": true,
+      "dry_run": true
+    },
+    {
+      "step": "Merge into main when verify is green, which publishes the three plugins",
+      "carried_by": "github-ci required check (L4)",
+      "checked_by_code": true,
+      "dry_run": false
+    },
+    {
+      "step": "On the owner's request only, price then play a blind campaign within its budget",
+      "carried_by": "harness-stress and agents-md (L2); bench plan prices it (L3)",
+      "checked_by_code": false,
+      "dry_run": true
+    },
+    {
+      "step": "Harvest review signals into rules every few weeks",
+      "carried_by": "harness-harvest skill (L2) over `harness harvest github` (L3); age of the marker measured by status and the SessionStart fresh hook",
+      "checked_by_code": true,
+      "dry_run": true
+    }
+  ],
+  "process_leaks": [
+    {
+      "rule": "Every change is reviewed by an independent agent before merge",
+      "told_in": "AGENTS.md:35",
+      "if_skipped": "An unreviewed change is merged and, plugins having no version, reaches every user at their next update.",
+      "belongs_in": "L4",
+      "guard_tool": "A required status check on main that reads the non-author review of the head commit"
+    },
+    {
+      "rule": "No blind run or stress campaign without the owner's request, nor past the announced budget",
+      "told_in": "AGENTS.md:28",
+      "if_skipped": "About 75,000 to 145,000 fresh tokens per run are spent without the owner's agreement.",
+      "belongs_in": "L3",
+      "guard_tool": "permissions.ask in .claude/settings.json on `claude -p` and `harness bench play|init|step|audit|review`, plus a bench --budget"
+    },
+    {
+      "rule": "The grader is not changed together with what it grades",
+      "told_in": "AGENTS.md:29",
+      "if_skipped": "A pull request edits bench.py, place.py or a module the fixture grader imports together with a skill, and the grade rises without the skill improving.",
+      "belongs_in": "L3",
+      "guard_tool": "keys.is_key extended to every grading module, run by verify.sh"
+    },
+    {
+      "rule": "An answer key changes with a skill only with the owner's agreement",
+      "told_in": "cli/harnesslib/keys.py:10-12",
+      "if_skipped": "The agent writes the `owner-agreed: answer key` marker in its own plan row and merges paper and key together.",
+      "belongs_in": "L4",
+      "guard_tool": "keys check reading an owner-only label or approving review through the REST API"
+    },
+    {
+      "rule": "The reviewer sub-agent writes nothing, never commits, pushes, approves or merges",
+      "told_in": "plugins/ai-sdlc/agents/reviewer.md:11",
+      "if_skipped": "A reviewer led by an instruction in the reviewed diff approves or merges the pull request it reviews.",
+      "belongs_in": "L3",
+      "guard_tool": "PreToolUse hook for the agent, an extension of the ai-sdlc guard"
+    },
+    {
+      "rule": "Never approve a workflow run of an outside pull request that touches .github/",
+      "told_in": "AGENTS.md:40",
+      "if_skipped": "A fork's rewritten workflow runs with the repository's CI context.",
+      "belongs_in": "L3",
+      "guard_tool": "permissions.deny in .claude/settings.json on the run-approval API call"
+    },
+    {
+      "rule": "The harness-hud plugin's own tests pass before a merge",
+      "told_in": "AGENTS.md:16",
+      "if_skipped": "A broken HUD ships to users at the next merge.",
+      "belongs_in": "L4",
+      "guard_tool": "A CI step running hud.test.tsx"
+    }
+  ],
+  "guarded_rules": [
+    {
+      "rule": "What must be guaranteed is in a CLI; skills call it through the plugin root, to subcommands that exist",
+      "told_in": "AGENTS.md:21",
+      "guarded_by": "cli/tests/test_own_rules.py"
+    },
+    {
+      "rule": "The evaluated agent cannot read the answer keys during a blind run",
+      "told_in": "AGENTS.md:27",
+      "guarded_by": "cli/harnesslib/bench.py (_guard_work_root)"
+    },
+    {
+      "rule": "An answer key or fixtures.py / *grade.py is not changed together with a skill or a run (partial: see keys-check)",
+      "told_in": "AGENTS.md:29",
+      "guarded_by": "cli/harnesslib/keys.py via scripts/ci/verify.sh"
+    },
+    {
+      "rule": "No __pycache__ or .skill committed; standard library only in both CLIs",
+      "told_in": "AGENTS.md:30",
+      "guarded_by": ".gitignore and cli/tests/test_own_rules.py"
+    },
+    {
+      "rule": "Every change carries its row in the progress plan",
+      "told_in": "AGENTS.md:37",
+      "guarded_by": ".claude/settings.json Stop hook and scripts/ci/verify.sh (progress check --base)"
+    },
+    {
+      "rule": "Both suites pass before merge; nothing is pushed to main directly",
+      "told_in": "AGENTS.md:35",
+      "guarded_by": "required `verify` check on main, administrators included, no force push (branch protection read through the REST API)"
+    },
+    {
+      "rule": "Fixtures comply with their answer keys; placement and flow skills keep their shape",
+      "told_in": "AGENTS.md:12",
+      "guarded_by": "cli/tests/test_fixtures.py, cli/tests/test_place.py, cli/tests/test_flow_skills.py"
+    },
+    {
+      "rule": "The HUD reads only the keys harness status writes and runs no command",
+      "told_in": "AGENTS.md:16",
+      "guarded_by": "cli/tests/test_hud_contract.py"
+    },
+    {
+      "rule": "No workflow under .github/workflows/ targets the server's runner",
+      "told_in": "AGENTS.md:40",
+      "guarded_by": "plugins/ai-sdlc/cli/tests/test_ci.py"
+    },
+    {
+      "rule": "The gates fail when fewer than 80% of added lines are run by a test",
+      "told_in": "AGENTS.md:40",
+      "guarded_by": "plugins/ai-sdlc/cli/aisdlclib/points.json via `ci pr` in scripts/ci/verify.sh"
+    },
+    {
+      "rule": "AGENTS.md stays the short loaded file with level 1 at five out of five",
+      "told_in": "AGENTS.md:1",
+      "guarded_by": "cli/tests/test_own_rules.py (OwnLevelOneTests)"
+    },
+    {
+      "rule": "An ai-sdlc agent does not tag, publish or deploy",
+      "told_in": "plugins/ai-sdlc/skills/ship/SKILL.md:31",
+      "guarded_by": "plugins/ai-sdlc/hooks/hooks.json (guard_hook.py)"
+    }
+  ],
+  "removals": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "line": 60,
+      "text": "# The script of the target branch runs when it has one; verifier.sh is its name before the English rename. / PORTES_DE is the former name of GATES_FROM",
+      "reason": "outdated",
+      "evidence": "main has carried scripts/ci/verify.sh and GATES_FROM since the English rename (history from 2026-11-17 on); the fallbacks at ci.yml:66,69, .forgejo/workflows/ci.yml:47,52,55 and verify.sh:6-7,79 only serve a pull request aimed at a branch older than that.",
+      "ask_owner": true
+    }
+  ],
+  "removal_summary": "AGENTS.md keeps its 50 lines and no line of it is removed: its rules are dated, most say why, and five name a guardrail that blocks; one block of fallback lines in the two workflows and verify.sh is put to the owner as possibly outdated; the CI paragraph of AGENTS.md:40-41 is moved, not removed, and its run-approval rule must be kept.",
+  "owner_questions": [
+    "1. What should count as the independent review the required check reads? Why: AGENTS.md:35 makes it part of done but nothing blocks a merge without it, and a merge publishes the plugins. Proposed default: a status posted on the head commit from the reviewer sub-agent's `review render`, made required on main beside `verify`.",
+    "2. How should a paid campaign wait for you: a permission prompt (`permissions.ask` on `claude -p` and `harness bench play|init|step|audit|review` in .claude/settings.json), a `--budget` the bench refuses to exceed, or both? Why: AGENTS.md:28 and harness-stress:28 are text only. Proposed default: both.",
+    "3. What should mark your agreement to an answer key changing with a skill, now that the agent writes the `owner-agreed: answer key` marker itself? Why: in delegation the agent merges its own pull requests. Proposed default: a label only you can apply, read by `keys check` through the REST API.",
+    "4. Should `progress check` in verify.sh run from the target branch's copy (GATES_FROM), like `keys check` and the gates? Why: today a pull request can change progress.py and be judged by its own version (scripts/ci/verify.sh:78). Proposed default: yes.",
+    "5. Are the fallbacks to `verifier.sh` and `PORTES_DE` in both workflows and verify.sh still needed? Why: they only serve a pull request aimed at a branch older than the English rename. Proposed default: keep them until no open branch predates 2026-11-17, then remove them in one change.",
+    "6. Which commit form does a stress lesson take: `stress:` (AGENTS.md:24) or `stress(<skill>):` (harness-stress SKILL.md:76)? Both appear in the history, as does `refactor:`. Proposed default: allow `stress(<skill>):` in AGENTS.md:24 and leave the skill as it is.",
+    "7. Taken as default without asking, as instructed: the target level is 3 (already chosen by you); the audit scope is the one given; the plugins' publication on every merge (row N36) is treated as a decision made, not reopened."
+  ],
+  "instruction_files": [
+    {
+      "path": "AGENTS.md",
+      "loaded_lines": 50,
+      "loaded_when": "every session (through CLAUDE.md)",
+      "instruction_pct": 63,
+      "reference_pct": 33,
+      "noise_pct": 4,
+      "justified_rules": true,
+      "maintenance_clause": true,
+      "justification": "Six of nine rules say why, two cite the incident (author bias on java-back, the owner's English decision of 2026-11-16), all are dated [2026-11], and each says what enforces it or (unverified); the 1,377-character CI paragraph at line 40 is mostly history and reference."
+    },
+    {
+      "path": "CLAUDE.md",
+      "loaded_lines": 1,
+      "loaded_when": "every session",
+      "instruction_pct": 100,
+      "reference_pct": 0,
+      "noise_pct": 0,
+      "justified_rules": true,
+      "maintenance_clause": true,
+      "justification": "An @AGENTS.md include and nothing else; its rules are those of AGENTS.md."
+    },
+    {
+      "path": ".claude/skills/harness-stress/SKILL.md",
+      "loaded_lines": 144,
+      "loaded_when": "when the owner asks for a stress campaign",
+      "instruction_pct": 85,
+      "reference_pct": 15,
+      "noise_pct": 0,
+      "justified_rules": true,
+      "maintenance_clause": false,
+      "justification": "Its four rules open with their reason (an agent that changes both copy and key always raises the grade); it says nothing about how it evolves beyond the 150-line split rule for skills."
+    }
+  ],
+  "remediation": [
+    {
+      "order": 1,
+      "priority": "P2",
+      "verdict": "PUSH_DOWN",
+      "element": "keys-check",
+      "action": "Extend keys.is_key to the task grader (bench check in cli/harnesslib/bench.py), the design grader (cli/harnesslib/place.py) and the modules fixtures.py imports, with a test written first that a branch changing bench.py and skills/ together is refused.",
+      "depends_on": [],
+      "check": "`python3 cli/harness.py keys check . --base origin/main` refuses that test branch and cli/tests/test_keys.py covers it.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 2,
+      "priority": "P2",
+      "verdict": "PUSH_DOWN",
+      "element": "keys-check",
+      "action": "Replace the self-written `owner-agreed: answer key` plan marker by an agreement only the owner can give on the forge (label or approving review), read through the REST API in CI.",
+      "depends_on": [
+        1
+      ],
+      "check": "A pull request with the plan marker but without the owner's label fails `keys check`.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 3,
+      "priority": "P2",
+      "verdict": "PUSH_DOWN",
+      "element": "ai-sdlc-reviewer",
+      "action": "Give the reviewer sub-agent a PreToolUse guard (frontmatter hook or a guard.py rule while it runs) that refuses Write/Edit, git commit, git push, gh pr review and gh pr merge, keeping read commands and the CLI.",
+      "depends_on": [],
+      "check": "plugins/ai-sdlc/cli/tests/test_guard.py shows merge, approve and commit refused for the reviewer and git diff allowed.",
+      "needs_human_approval": false
+    },
+    {
+      "order": 4,
+      "priority": "P2",
+      "verdict": "PUSH_DOWN",
+      "element": "agents-md",
+      "action": "Add a required check on main that the head commit carries a review by a non-author agent (status from `review render` of the reviewer sub-agent), then turn AGENTS.md:35's (unverified) into an Enforced by line.",
+      "depends_on": [
+        3
+      ],
+      "check": "The branch protection of main lists the review check beside `verify`, and a pull request without it cannot merge.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 5,
+      "priority": "P2",
+      "verdict": "PUSH_DOWN",
+      "element": "harness-stress",
+      "action": "Add a permissions block to .claude/settings.json: `ask` on `claude -p` and `python3 cli/harness.py bench play|init|step|audit|review`, `deny` on edits of .claude/settings*.json; optionally a `--budget` in bench that stops past the announced tokens.",
+      "depends_on": [],
+      "check": "Starting a bench run from a session prompts the owner, and AGENTS.md:28 gains its Enforced by line.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 6,
+      "priority": "P3",
+      "verdict": "PUSH_DOWN",
+      "element": "agents-md",
+      "action": "Deny the run-approval REST call (`gh api` on actions/runs/*/approve) in .claude/settings.json and state the rule in Forbidden with its why.",
+      "depends_on": [
+        5
+      ],
+      "check": "The rule appears under Forbidden with an Enforced by line pointing at the settings.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 7,
+      "priority": "P3",
+      "verdict": "MOVE",
+      "element": "agents-md",
+      "action": "Move the CI narrative of AGENTS.md:40-41 to docs/agents/ci.md, leaving one pointer line under Available CI/CD.",
+      "depends_on": [
+        6
+      ],
+      "check": "AGENTS.md is under 45 lines and `harness status` still reports level 1 at 5/5.",
+      "needs_human_approval": false
+    },
+    {
+      "order": 8,
+      "priority": "P3",
+      "verdict": "REMOVE",
+      "element": "harness-stress",
+      "action": "Remove the contradiction between harness-stress SKILL.md:76 and AGENTS.md:24 by keeping one commit form for a lesson, after the owner's answer to question 6.",
+      "depends_on": [],
+      "check": "Both files name the same form.",
+      "needs_human_approval": true
+    },
+    {
+      "order": 9,
+      "priority": "P3",
+      "verdict": "PUSH_DOWN",
+      "element": "harness-hud",
+      "action": "Run the mod's tests in CI (a job with Claude Code, or tests runnable without it), weighing the outside dependency this adds to the CI.",
+      "depends_on": [],
+      "check": "A pull request that breaks hud.test.tsx turns `verify` red.",
+      "needs_human_approval": true
+    }
+  ],
+  "unverified": [
+    "fixtures/ was not opened (out of scope): its answer keys, traps, tasks and runs are known only through what AGENTS.md says and through cli/tests/test_fixtures.py, which passed.",
+    "app/ was not opened (out of scope), and .harness/harvest.json was read only through `harness status`.",
+    "The repository setting that makes outside contributors' runs wait for the owner, and the list of self-hosted runners, could not be read: the proxy refuses the GitHub Actions REST paths (HTTP 403).",
+    "The Forgejo workflow has never run (no mirror); its fork guard rests on its own written assumption.",
+    "The harness-hud tests (`claude plugin test`) were not run: that would start Claude Code, and the CI does not run them either.",
+    "Both suites were run without writing bytecode: the harness CLI suite passed (1641 tests, 1 skipped, fixture selftests off) and the ai-sdlc suite passed (517 tests).",
+    "flow-why, flow-map, flow-place, harness-design, harness-game and harness-medals were read for their rules and CLI calls, not line by line; the docs pages AGENTS.md points to were read only where a skill or rule depended on them.",
+    "What the skills' text makes an agent do is not measured here: that takes a blind run, which only the owner starts."
+  ]
+}
